@@ -959,7 +959,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             # Loops over the list of total neighbor's points
             for nbp in surroundingPointList:
                 # Main function into which computation is made
-                res, text = self.theExpressionObject.compute(point, nbp, surroundingWorkingDict)
+                res, names = self.theExpressionObject.compute(point, nbp, surroundingWorkingDict)
                 if res:
                     # Expression is True between central point and neighbor -> save vector components
                     # it just add the new value to a list
@@ -972,7 +972,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                     result.SetDistance(D)
                     result.SetEasting(E)
                     result.SetNorthing(N)
-                    result.SetTrendText(text)
+                    result.AddTrendNames(names)
                     count += 1
             direction = 0.0
             distance = result.GetResultantModule() # Norm of the resultant vector (sum of the vectors)
@@ -986,7 +986,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             pf = self.temporaryLayer.getFeature(point.getID())
             pf["Angle"] = float(direction)
             pf["Module"] = float(distance)
-            pf["Trends"] = "{}".format(result.GetTrendText())
+            pf["Trends"] = result.GetTrendText()   # Trend case(s) True for the most neighbors
+            pf["Scores"] = result.GetTrendScores() # Number of neighbors for each trend case
             pf["Neigh"] = count
             pf["Comments"] = "Neighbor used : {}".format(count)
             self.temporaryLayer.updateFeature(pf)
