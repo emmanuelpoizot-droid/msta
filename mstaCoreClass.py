@@ -923,6 +923,10 @@ class mstaResults():
         else:
             return 0.0
 
+    # Norm of the resultant vector, i.e. of the sum of the individual vectors (0.0 if no vector)
+    def GetResultantModule(self):
+        return float(np.hypot(self.GetEasting(), self.GetNorthing()))
+
     def SetDistance(self, _value):
         assert isinstance(_value, float)
         self.distance.append(_value)
@@ -939,6 +943,8 @@ class mstaResults():
             normlist = list()
             min_value = min(_dataset)
             max_value = max(_dataset)
+            if max_value == min_value:  # Single value or all values equal: avoid a division by zero
+                return [1.0] * len(_dataset)
             for value in _dataset:
                 tmp = (value - min_value) / (max_value - min_value)
                 normlist.append(tmp)

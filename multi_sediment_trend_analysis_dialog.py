@@ -922,9 +922,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                     result.SetNorthing(N)
                     result.SetTrendText(text)
                     count += 1
-            distance = 0.0
             direction = 0.0
-            distance = result.GetNormalizedDistance() # Get total distance of vectors as if they were aligned
+            distance = result.GetResultantModule() # Norm of the resultant vector (sum of the vectors)
             if distance != 0:
                 N = result.GetNorthing() # Get sum of northing values
                 E = result.GetEasting()  # get sum of easting values
