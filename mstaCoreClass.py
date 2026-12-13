@@ -506,7 +506,12 @@ class mstaTrendCase():
     def isValidTrend(self):
         return self.leftVar.isEqual(self.rightVar)
 
+    # Name of the trend case as stored in the results (no logical operand inside)
+    def getTrendName(self):
+        return self.__str__()
+
     # Get the result of the comparison between centralPoint value and neiborPoint value
+    # Return a tuple (test, names): names is the list with the name of this trend case if test is True, empty otherwise
     def compute(self, centralPoint, neighborPoint, surroundingDict):
         centralPointVariable = centralPoint.getVariableValueByName(self.getLeftVar().getName())
         neighborPointVariable = neighborPoint.getVariableValueByName(self.getRightVar().getName())
@@ -514,22 +519,14 @@ class mstaTrendCase():
         #if not (neighborPoint in surroundingDict[centralPointVariable] and neighborPoint in surroundingDict[neighborPointVariable]):
         #    return False, ""
         if self.getComp() == cfg.COMP['sup']:
-            if centralPointVariable > neighborPointVariable:
-                return True, self.__str__()
-            else:
-                return False, ""
+            test = centralPointVariable > neighborPointVariable
         elif self.getComp() == cfg.COMP['inf']:
-            if centralPointVariable < neighborPointVariable:
-                return True, self.__str__()
-            else:
-                return False, ""
+            test = centralPointVariable < neighborPointVariable
         elif self.getComp() == cfg.COMP['eq']:
-            if centralPointVariable == neighborPointVariable:
-                return True, self.__str__()
-            else:
-                return False, ""
+            test = centralPointVariable == neighborPointVariable
         else:  # Should normally never be the case
-            return False, "Error on comparison"
+            test = False
+        return (True, [self.getTrendName()]) if test else (False, [])
 
 #############################################################################
 ## class mstaComposedTrendCase: manage trend case                          ##
@@ -742,22 +739,38 @@ class mstaComposedTrendCase():
             retValue = t.isValidTrend()
         return retValue
 
+    # Name of the composed trend case as stored in the results:
+    # the GSTA code (e.g. FB-) for a GSTA trend case, the full expression otherwise
+    def getTrendName(self):
+        if self.isGSTATrend():
+            return self.getGSTATrendText().strip()
+        return self.__str__()
+
     # Get the result of the comparison between centralPoint value and neighborPoint value
     # This function is eventually recursive in case of multiple mstacomposedtrendcase objects
+    # Return a tuple (test, names): names is the list of the names of the trend cases which make
+    # the expression True (no logical operand inside), empty if test is False.
+    #   AND -> names of both sides, OR -> names of the True side(s), XOR -> name of the only True side
+    # A GSTA trend case is an indivisible unit: its name is its GSTA code (e.g. FB-)
     def compute(self, centralPoint, neighborPoint, surroudingDict):
-        testValue, textValue = self.getFirstTrend().compute(centralPoint, neighborPoint, surroudingDict)
+        testValue, names = self.getFirstTrend().compute(centralPoint, neighborPoint, surroudingDict)
         for op in self.operandList:
             opSettings = op.getOperandSettings()
-            test, text = self.getTrendByID(opSettings[2]).compute(centralPoint, neighborPoint, surroudingDict)
+            test, rightNames = self.getTrendByID(opSettings[2]).compute(centralPoint, neighborPoint, surroudingDict)
             if opSettings[0] == cfg.OPERAND['et']:
-                testValue &= test
+                names = names + rightNames if (testValue and test) else []
+                testValue = testValue and test
             elif opSettings[0] == cfg.OPERAND['ou']:
-                testValue |= test
+                names = names + rightNames  # names of a False side are already empty
+                testValue = testValue or test
             elif opSettings[0] == cfg.OPERAND['xou']:
-                testValue ^= test
-            if testValue:
-                textValue += " {} {}".format(opSettings[0], text)
-        return testValue, textValue
+                names = names + rightNames if (testValue != test) else []  # only one side is True
+                testValue = testValue != test
+        if not testValue:
+            return False, []
+        if self.isGSTATrend():
+            return True, [self.getTrendName()]
+        return True, names
 
 #############################################################################
 ## class mstaOperand: manage trend case                                    ##
@@ -865,7 +878,8 @@ class mstaResults():
         self.easting = list()
         self.northing = list()
         self.distance = list()
-        self.trend = ""
+        # For each trend case name (or set of names): [sum of East components, sum of North components, neighbor count]
+        self.trendStats = dict()
 
     def __repr__(self):
         str = "\nPoint ID: {}\nNeighbor: {} (used)\nEasting: {}\nNorthing: {}\n" \
@@ -950,8 +964,45 @@ class mstaResults():
                 normlist.append(tmp)
         return normlist
 
-    def SetTrendText(self, _str):
-        self.trend = _str
+    # Add the vector (_E, _N) of one neighbor to the trend case(s) which made the expression True.
+    # _names: list of trend case names; several names (e.g. AND) are kept together as one label
+    def AddTrendNames(self, _names, _E, _N):
+        label = ", ".join(_names)
+        if not label:
+            return
+        stats = self.trendStats.setdefault(label, [0.0, 0.0, 0])
+        stats[0] += _E
+        stats[1] += _N
+        stats[2] += 1
 
+    # Module of the resultant vector of the neighbors for which the trend case(s) _label is True
+    def GetTrendModule(self, _label):
+        E, N, _ = self.trendStats[_label]
+        return float(np.hypot(E, N))
+
+    # Number of neighbors for which the trend case(s) _label is True
+    def GetTrendCount(self, _label):
+        return self.trendStats[_label][2]
+
+    # Trend case labels ranked from best to worst:
+    # 1) largest module of the resultant vector, 2) largest number of neighbors
+    def GetRankedTrends(self):
+        return sorted(self.trendStats.keys(),
+                      key=lambda label: (self.GetTrendModule(label), self.GetTrendCount(label)),
+                      reverse=True)
+
+    # Name of the best trend case(s): 1) largest module (equal within a relative 1e-9 tolerance),
+    # 2) largest number of neighbors. Remaining ties are joined by " / "
     def GetTrendText(self):
-        return self.trend
+        if not self.trendStats:
+            return ""
+        bestModule = max(self.GetTrendModule(label) for label in self.trendStats)
+        candidates = [label for label in self.GetRankedTrends()
+                      if np.isclose(self.GetTrendModule(label), bestModule, rtol=1e-9, atol=0.0)]
+        bestCount = max(self.GetTrendCount(label) for label in candidates)
+        return " / ".join(label for label in candidates if self.GetTrendCount(label) == bestCount)
+
+    # Module and number of neighbors for each trend case, best first, e.g. "FB-: M=0.0123, n=3 ; CB+: M=0.004, n=1"
+    def GetTrendScores(self):
+        return " ; ".join(f"{label}: M={self.GetTrendModule(label):.4g}, n={self.GetTrendCount(label)}"
+                          for label in self.GetRankedTrends())
