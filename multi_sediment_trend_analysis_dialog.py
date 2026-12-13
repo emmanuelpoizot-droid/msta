@@ -928,7 +928,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             if distance != 0:
                 N = result.GetNorthing() # Get sum of northing values
                 E = result.GetEasting()  # get sum of easting values
-                direction = np.rad2deg(np.arctan2(N, E)) # Counterclockwise from east (trigonometric convention)
+                # Geographic azimuth of the resultant vector: 0 = North, 90 = East, clockwise, in [0, 360[
+                direction = np.rad2deg(np.arctan2(E, N)) % 360.0
 
             # Fill resulys information at each location
             pf = self.temporaryLayer.getFeature(point.getID())
