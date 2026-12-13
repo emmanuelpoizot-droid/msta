@@ -912,8 +912,11 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                     # Expression is True between central point and neighbor -> save vector components
                     # it just add the new value to a list
                     D = np.sqrt(point.distanceSquared(nbp))
-                    E = np.cos(np.radians(point.azimuth(nbp))) * (1.0 / D)
-                    N = np.sin(np.radians(point.azimuth(nbp))) * (1.0 / D)
+                    # QgsPoint.azimuth() is measured clockwise from north:
+                    # East component = sin(azimuth), North component = cos(azimuth)
+                    azimuth = np.radians(point.azimuth(nbp))
+                    E = np.sin(azimuth) * (1.0 / D)
+                    N = np.cos(azimuth) * (1.0 / D)
                     result.SetDistance(D)
                     result.SetEasting(E)
                     result.SetNorthing(N)
@@ -925,7 +928,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             if distance != 0:
                 N = result.GetNorthing() # Get sum of northing values
                 E = result.GetEasting()  # get sum of easting values
-                direction = np.rad2deg(np.arctan2(N, E))
+                direction = np.rad2deg(np.arctan2(N, E)) # Counterclockwise from east (trigonometric convention)
 
             # Fill resulys information at each location
             pf = self.temporaryLayer.getFeature(point.getID())
