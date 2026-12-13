@@ -42,6 +42,8 @@ SOURCES = \
 	multi_sediment_trend_analysis_dialog.py \
 	mstaCoreClass.py \
 	mstaUtilsClass.py \
+	mstaVariogram.py \
+	mstaVariogramDialog.py \
 	config.py \
 	pyMstaTextFileAnalysisDialog.py \
 	ui_multi_sediment_trend_analysis_dialog_base.py \

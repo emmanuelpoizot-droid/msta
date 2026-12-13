@@ -80,6 +80,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.actionModifyVariables.triggered.connect(self.ModifyVariables)
         self.actionDeleteVariables.triggered.connect(self.DeleteOneVariable)
         self.actionGSTALikeVariable.triggered.connect(self.SetGSTAVariables)
+        self.actionVariogram.triggered.connect(self.VariogramAnalysis)
         #
         self.actionSetGSTATrend.triggered.connect(self.SetGSTATrendCases)
         self.actionListTrend.triggered.connect(self.PrintTrendsList)
@@ -676,6 +677,67 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             self.updatePointsDB(self.theVariablesObject, self.points)  # Update the corresponding variables at each points
             self.updateLogViewPort(1, "Variable {} has been modified.".format(newVar.getName()))
         return
+
+    ###############################################
+    # Variographic analysis of one variable of the current data set
+    @pyqtSlot(bool)
+    def VariogramAnalysis(self):
+        if len(self.points) < 3:
+            QMessageBox.information(self, "Variographic analysis", "Load a data set first (at least 3 points).")
+            return
+        crs = self.temporaryLayer.crs() if self.temporaryLayer else None
+        if crs is not None and crs.isValid() and crs.isGeographic():
+            QMessageBox.warning(self, "Variographic analysis",
+                                f"The coordinate reference system of the data ({crs.authid()}) is geographic: "
+                                "distances would be computed in degrees.\n"
+                                "Use projected coordinates (metres) for a meaningful variogram.")
+        # Imported here so that MSTA still works if scipy or matplotlib is missing
+        try:
+            from .mstaVariogramDialog import mstaVariogramDlg
+        except ImportError as e:
+            QMessageBox.critical(self, "Variographic analysis", f"Missing Python dependency: {e}")
+            return
+        names = [v.getName() for v in self.points[0].getVariables()]
+        dlg = mstaVariogramDlg(self.points, names, self.SetSearchEllipseFromVariogram,
+                               lambda text: self.updateLogViewPort(1, text), self.workingDir, self)
+        dlg.exec_()
+
+    ###############################################
+    # Called by the variographic analysis dialog to set the search ellipse of a variable
+    # _major, _minor: semi-axes, _direction: geographic azimuth (degrees) of the major axis
+    def SetSearchEllipseFromVariogram(self, _name, _major, _minor, _direction):
+        # Same rule as ModifyVariables: a variable used in a trend case cannot be modified
+        for trend in self.theTrendsList:
+            for v in trend.getVars():
+                if v.getName() == _name:
+                    QMessageBox.warning(self, "Search ellipse",
+                                        f"The variable {_name} is used in a trend case.\n"
+                                        "Delete the corresponding trend case before modifying the variable.")
+                    return False
+        # Only the search parameters change: alias, unit and range are kept
+        current = self.points[0].getVariableByName(_name)
+        newVar = mv()
+        newVar.setName(_name)
+        newVar.setAlias(current.getAlias())
+        newVar.setUnit(current.getUnit())
+        newVar.setRange(float(current.getRange()))
+        if _major == _minor:   # isotropic: circle of radius Dg
+            newVar.setDg(float(_major))
+            newVar.setSearch(float(_major), float(_major), 0.0)
+        else:
+            newVar.setDg(0.0)
+            newVar.setSearch(float(_major), float(_minor), float(_direction))
+        if not _name in self.selectedVariableNames:
+            self.selectedVariableNames.append(_name)
+        # Update in place (the value of the variable is never touched)
+        self.updatePointsDB([newVar], self.points)
+        for v in self.theVariablesObject:
+            if v.getName() == _name:
+                v.setDg(newVar.getDg())
+                v.setSearch(newVar.getSearch().getMajor(), newVar.getSearch().getMinor(),
+                            newVar.getSearch().getDirection())
+        self.updateLogViewPort(1, f"Search area of variable {_name} set from the variogram: {newVar.getSearch()}")
+        return True
 
     ###############################################
     @pyqtSlot(bool)
