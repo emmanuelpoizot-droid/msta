@@ -936,20 +936,23 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                     # Expression is True between central point and neighbor -> save vector components
                     # it just add the new value to a list
                     D = np.sqrt(point.distanceSquared(nbp))
-                    E = np.cos(np.radians(point.azimuth(nbp))) * (1.0 / D)
-                    N = np.sin(np.radians(point.azimuth(nbp))) * (1.0 / D)
+                    # QgsPoint.azimuth() is measured clockwise from north:
+                    # East component = sin(azimuth), North component = cos(azimuth)
+                    azimuth = np.radians(point.azimuth(nbp))
+                    E = np.sin(azimuth) * (1.0 / D)
+                    N = np.cos(azimuth) * (1.0 / D)
                     result.SetDistance(D)
                     result.SetEasting(E)
                     result.SetNorthing(N)
                     result.SetTrendText(text)
                     count += 1
-            distance = 0.0
             direction = 0.0
-            distance = result.GetNormalizedDistance() # Get total distance of vectors as if they were aligned
+            distance = result.GetResultantModule() # Norm of the resultant vector (sum of the vectors)
             if distance != 0:
                 N = result.GetNorthing() # Get sum of northing values
                 E = result.GetEasting()  # get sum of easting values
-                direction = np.rad2deg(np.arctan2(N, E))
+                # Geographic azimuth of the resultant vector: 0 = North, 90 = East, clockwise, in [0, 360[
+                direction = np.rad2deg(np.arctan2(E, N)) % 360.0
 
             # Fill resulys information at each location
             pf = self.temporaryLayer.getFeature(point.getID())
