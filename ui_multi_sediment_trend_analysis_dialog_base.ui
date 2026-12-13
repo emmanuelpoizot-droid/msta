@@ -67,6 +67,8 @@
     <addaction name="actionDeleteVariables"/>
     <addaction name="separator"/>
     <addaction name="actionGSTALikeVariable"/>
+    <addaction name="separator"/>
+    <addaction name="actionVariogram"/>
    </widget>
    <widget class="QMenu" name="menuSettings">
     <property name="title">
@@ -382,6 +384,11 @@
   <action name="actionImportCurrentSelectedLayer">
    <property name="text">
     <string>Current selected layer</string>
+   </property>
+  </action>
+  <action name="actionVariogram">
+   <property name="text">
+    <string>Variographic analysis...</string>
    </property>
   </action>
   <action name="actionGetStatistics">

@@ -521,7 +521,7 @@ class setMSTAVariableOptionDlg(QDialog, setMSTAVariableDlg):
     def setVariableAnysotropy(self, _anisotropy):
         self.majorAxisLineEdit.setText(str(_anisotropy.getMajor()))
         self.minorAxisLineEdit.setText(str(_anisotropy.getMinor()))
-        self.directionSlider.setValue(_anisotropy.getDirection())
+        self.directionSlider.setValue(int(round(_anisotropy.getDirection())) % 360)  # QSlider needs an int
 
 #############################################################################
 # MSTA trend definition
