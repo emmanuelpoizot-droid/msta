@@ -37,7 +37,6 @@ from qgis.gui import *
 from qgis.utils import *
 
 from datetime import datetime
-from sklearn.preprocessing import scale
 
 from .pyMstaTextFileAnalysisDialog import pyMstaTextFileAnalysisDialog
 from .mstaCoreClass import mstaPoint as mp
@@ -207,19 +206,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             self.updateLogViewPort(6, f'No points imported')
             return
 
-        # Normalization of the data set to 0 mean and unit variance for each variable
-        def isnumeric(obj):
-            try:
-                obj + 0
-                return True
-            except TypeError:
-                return False
-        nrow, = dataset.shape
-        for i in range(nrow):
-            if not isinstance(dataset[:][i], (int, float, complex)):
-            #if isnumeric(dataset[:][i]):
-                dataset[:][i] = (dataset[:][i] - np.nanmean(dataset[:][i])) / np.nanstd(dataset[:][i])
-        #dataset = scale(dataset, axis=0, with_mean=True, with_std=True, copy=False)
+        # Variables are kept in their original units (no normalization), as for layer imports
 
         # get reference system info
         theProj = QgsProjectionSelectionDialog(self)
