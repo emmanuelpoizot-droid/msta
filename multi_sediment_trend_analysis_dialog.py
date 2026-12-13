@@ -37,7 +37,6 @@ from qgis.gui import *
 from qgis.utils import *
 
 from datetime import datetime
-from sklearn.preprocessing import scale
 
 from .pyMstaTextFileAnalysisDialog import pyMstaTextFileAnalysisDialog
 from .mstaCoreClass import mstaPoint as mp
@@ -207,8 +206,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             self.updateLogViewPort(6, f'No points imported')
             return
 
-        # Normalization of the data set to 0 mean and unit variance for each variable (column)
-        dataset = self.normalizeDataset(dataset)
+        # Variables are kept in their original units (no normalization), as for layer imports
 
         # get reference system info
         theProj = QgsProjectionSelectionDialog(self)
@@ -247,41 +245,6 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         # Save current directory in a variable
         self.workingDir = os.path.dirname(fullPathFileName)
         return
-
-    ###############################################
-    # Center and reduce each variable (column) of the data set: (x - mean) / std
-    # _dataset is either a structured array (one field per variable, as returned by
-    # np.genfromtxt with names) or a 2D array (rows = points, columns = variables).
-    # Non numeric fields are left unchanged. A constant variable (std = 0) is only centered.
-    @staticmethod
-    def normalizeDataset(_dataset):
-        def standardize(_column):
-            column = np.asarray(_column, dtype=float)
-            mean = np.nanmean(column)
-            std = np.nanstd(column)
-            if not np.isfinite(std) or std == 0.0:
-                return column - mean
-            return (column - mean) / std
-
-        if _dataset.dtype.names is None:
-            data = np.array(_dataset, dtype=float)
-            if data.ndim == 1:
-                return standardize(data)
-            for j in range(data.shape[1]):
-                data[:, j] = standardize(data[:, j])
-            return data
-
-        # Structured array: integer fields are converted to float to keep the normalized values
-        newDtype = [(name, 'f8') if np.issubdtype(_dataset.dtype[name], np.number)
-                    else (name, _dataset.dtype[name])
-                    for name in _dataset.dtype.names]
-        normalized = np.empty(_dataset.shape, dtype=newDtype)
-        for name in _dataset.dtype.names:
-            if np.issubdtype(_dataset.dtype[name], np.number):
-                normalized[name] = standardize(_dataset[name])
-            else:
-                normalized[name] = _dataset[name]
-        return normalized
 
     ###############################################
     @pyqtSlot(bool)
