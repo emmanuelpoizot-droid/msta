@@ -23,6 +23,7 @@
 """
 
 import os
+import copy
 import pandas as pd
 import numpy as np
 
@@ -429,7 +430,9 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             return list()
         # As each point has the same variable list, the variables list is equal to the list of the 1st point by default
         #self.theVariablesObject = mstaVarsList
-        return mstaVarsList, points
+        # Return a copy: mstaVarsList is the list of the last point, replacing one of its
+        # elements (e.g. in ModifyVariables) would otherwise reset the value of that point
+        return copy.deepcopy(mstaVarsList), points
 
     ###############################################
     # Function to update the variables in the points database
