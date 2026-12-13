@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="/plugins/msta">
+    <file>icon.png</file>
+    <file>logogeoceano.png</file>
+  </qresource>
+</RCC>

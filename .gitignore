@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# QGIS / pb_tool build outputs
+*.zip
+zip_build/
+i18n/*.qm
+
+# Sphinx intermediates
+help/build/doctrees/
