@@ -878,7 +878,8 @@ class mstaResults():
         self.easting = list()
         self.northing = list()
         self.distance = list()
-        self.trendCount = dict()  # number of neighbors for each trend case name (or set of names)
+        # For each trend case name (or set of names): [sum of East components, sum of North components, neighbor count]
+        self.trendStats = dict()
 
     def __repr__(self):
         str = "\nPoint ID: {}\nNeighbor: {} (used)\nEasting: {}\nNorthing: {}\n" \
@@ -963,21 +964,45 @@ class mstaResults():
                 normlist.append(tmp)
         return normlist
 
-    # Count one more neighbor for the trend case(s) which made the expression True.
+    # Add the vector (_E, _N) of one neighbor to the trend case(s) which made the expression True.
     # _names: list of trend case names; several names (e.g. AND) are kept together as one label
-    def AddTrendNames(self, _names):
+    def AddTrendNames(self, _names, _E, _N):
         label = ", ".join(_names)
-        if label:
-            self.trendCount[label] = self.trendCount.get(label, 0) + 1
+        if not label:
+            return
+        stats = self.trendStats.setdefault(label, [0.0, 0.0, 0])
+        stats[0] += _E
+        stats[1] += _N
+        stats[2] += 1
 
-    # Name of the trend case(s) True for the highest number of neighbors (ties are joined by " / ")
+    # Module of the resultant vector of the neighbors for which the trend case(s) _label is True
+    def GetTrendModule(self, _label):
+        E, N, _ = self.trendStats[_label]
+        return float(np.hypot(E, N))
+
+    # Number of neighbors for which the trend case(s) _label is True
+    def GetTrendCount(self, _label):
+        return self.trendStats[_label][2]
+
+    # Trend case labels ranked from best to worst:
+    # 1) largest module of the resultant vector, 2) largest number of neighbors
+    def GetRankedTrends(self):
+        return sorted(self.trendStats.keys(),
+                      key=lambda label: (self.GetTrendModule(label), self.GetTrendCount(label)),
+                      reverse=True)
+
+    # Name of the best trend case(s): 1) largest module (equal within a relative 1e-9 tolerance),
+    # 2) largest number of neighbors. Remaining ties are joined by " / "
     def GetTrendText(self):
-        if not self.trendCount:
+        if not self.trendStats:
             return ""
-        best = max(self.trendCount.values())
-        return " / ".join(label for label, n in self.trendCount.items() if n == best)
+        bestModule = max(self.GetTrendModule(label) for label in self.trendStats)
+        candidates = [label for label in self.GetRankedTrends()
+                      if np.isclose(self.GetTrendModule(label), bestModule, rtol=1e-9, atol=0.0)]
+        bestCount = max(self.GetTrendCount(label) for label in candidates)
+        return " / ".join(label for label in candidates if self.GetTrendCount(label) == bestCount)
 
-    # Number of neighbors for each trend case name, best first, e.g. "FB-: 5 ; CB+: 2"
+    # Module and number of neighbors for each trend case, best first, e.g. "FB-: M=0.0123, n=3 ; CB+: M=0.004, n=1"
     def GetTrendScores(self):
-        ranked = sorted(self.trendCount.items(), key=lambda item: item[1], reverse=True)
-        return " ; ".join(f"{label}: {n}" for label, n in ranked)
+        return " ; ".join(f"{label}: M={self.GetTrendModule(label):.4g}, n={self.GetTrendCount(label)}"
+                          for label in self.GetRankedTrends())

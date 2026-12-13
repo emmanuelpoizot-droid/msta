@@ -972,7 +972,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                     result.SetDistance(D)
                     result.SetEasting(E)
                     result.SetNorthing(N)
-                    result.AddTrendNames(names)
+                    result.AddTrendNames(names, E, N)
                     count += 1
             direction = 0.0
             distance = result.GetResultantModule() # Norm of the resultant vector (sum of the vectors)
@@ -986,8 +986,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             pf = self.temporaryLayer.getFeature(point.getID())
             pf["Angle"] = float(direction)
             pf["Module"] = float(distance)
-            pf["Trends"] = result.GetTrendText()   # Trend case(s) True for the most neighbors
-            pf["Scores"] = result.GetTrendScores() # Number of neighbors for each trend case
+            pf["Trends"] = result.GetTrendText()   # Best trend case: largest module, then most neighbors
+            pf["Scores"] = result.GetTrendScores() # Module and number of neighbors for each trend case
             pf["Neigh"] = count
             pf["Comments"] = "Neighbor used : {}".format(count)
             self.temporaryLayer.updateFeature(pf)
