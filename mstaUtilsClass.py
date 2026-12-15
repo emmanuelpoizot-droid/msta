@@ -224,11 +224,14 @@ class setGSTATrendCasesDlg(QDialog, setGSTATrendDlg):
         super(setGSTATrendCasesDlg,self).__init__(parent)
         self.setupUi(self)
         # _variables should be a list of three mstaVariable objects
-        assert isinstance(_variables, list) and len(_variables) >= 3
-        assert isinstance(_variables[0], mstaVariable)
+        if not (isinstance(_variables, list) and len(_variables) >= 3):
+            raise ValueError('Invalid argument: isinstance(_variables, list) and len(_variables) >= 3')
+        if not (isinstance(_variables[0], mstaVariable)):
+            raise TypeError('Invalid argument: isinstance(_variables[0], mstaVariable)')
         # _trends must be of type mstaComposedTrendCase
         #assert isinstance(_trends, mstaComposedTrendCase)
-        assert isinstance(_trends, list)
+        if not (isinstance(_trends, list)):
+            raise TypeError('Invalid argument: isinstance(_trends, list)')
         # Assignements
         self.variables = _variables
         self.mainTrends = _trends  # mstaComposedTrendCase object(s)
@@ -399,7 +402,8 @@ class setGSTATrendCasesDlg(QDialog, setGSTATrendDlg):
 
     ###############################################
     def getNameFromVariableList(self, _varList, _name):
-        assert isinstance(_varList, list)
+        if not (isinstance(_varList, list)):
+            raise TypeError('Invalid argument: isinstance(_varList, list)')
         for v in _varList:
             if v.getAlias() == _name:
                 return v
@@ -531,11 +535,14 @@ class setMSTATrendCasesDlg(QDialog, setMSTATrendDlg):
         super(setMSTATrendCasesDlg, self).__init__(parent)
         self.setupUi(self)
         # _variables should be a list of mstaVariable objects
-        assert isinstance(_variables, list)
-        assert isinstance(_variables[0], mstaVariable)
+        if not (isinstance(_variables, list)):
+            raise TypeError('Invalid argument: isinstance(_variables, list)')
+        if not (isinstance(_variables[0], mstaVariable)):
+            raise TypeError('Invalid argument: isinstance(_variables[0], mstaVariable)')
         # _trends must be of type mstaComposedTrendCase
         #assert isinstance(_trends, mstaComposedTrendCase)
-        assert isinstance(_trends, list)
+        if not (isinstance(_trends, list)):
+            raise TypeError('Invalid argument: isinstance(_trends, list)')
         # Construct the variable names list
         self.varObjectsList = _variables.copy()
         self.varNames = [v.getName() for v in self.varObjectsList]
@@ -562,7 +569,8 @@ class setMSTATrendCasesDlg(QDialog, setMSTATrendDlg):
         #self.linkOperandComboBox.currentTextChanged.connect(self.currentLinkOperandChanged)
 
     def getComp(self, _sign):
-        assert _sign in cfg.COMP.values()
+        if not (_sign in cfg.COMP.values()):
+            raise ValueError('Invalid argument: _sign in cfg.COMP.values()')
         return list(cfg.COMP.keys())[list(cfg.COMP.values()).index(_sign)]
 
     @pyqtSlot(bool)
@@ -1095,7 +1103,8 @@ class SetMSTAExpressionDlg(QDialog):
 
     @pyqtSlot(bool)
     def AddOperand(self):
-        assert self.mstaExpressionTrendCase.getTrendCount() >= 1
+        if not (self.mstaExpressionTrendCase.getTrendCount() >= 1):
+            raise ValueError('Invalid argument: self.mstaExpressionTrendCase.getTrendCount() >= 1')
         self.undoTextEdit.setEnabled(True)
         self.addOperand.setEnabled(False)
         self.operandGroupBox.setEnabled(False)
@@ -1163,8 +1172,10 @@ class SelectBarrierLayerDlg(QDialog):
     def __init__(self, canvas, barrierLayerList, parent=None):
         super(SelectBarrierLayerDlg, self).__init__(parent)
         self.setWindowTitle("MSTA barrier layer(s)")
-        assert isinstance(canvas, QgsMapCanvas)
-        assert isinstance(barrierLayerList, list)
+        if not (isinstance(canvas, QgsMapCanvas)):
+            raise TypeError('Invalid argument: isinstance(canvas, QgsMapCanvas)')
+        if not (isinstance(barrierLayerList, list)):
+            raise TypeError('Invalid argument: isinstance(barrierLayerList, list)')
         layers = canvas.layers()
         self.layersGroupBox = QGroupBox("Vector layer(s)")
         self.gridLayout = QGridLayout()
@@ -1201,7 +1212,8 @@ class SelectBarrierLayerDlg(QDialog):
 class ViewDataBaseDlg(QDialog):
     def __init__(self, _pointsDB, parent=None):
         super(ViewDataBaseDlg, self).__init__(parent)
-        assert isinstance(_pointsDB, list)
+        if not (isinstance(_pointsDB, list)):
+            raise TypeError('Invalid argument: isinstance(_pointsDB, list)')
         self.setWindowTitle("Current data set")
         self.gridLayout = QGridLayout()
         self.tableWidget = QTableWidget(len(_pointsDB), len(_pointsDB[0].getVariables()))
