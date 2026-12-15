@@ -193,7 +193,7 @@ class msta():
     def run(self):
         """Run method that performs all the real work"""
         if self.dlg is None:
-            # Imported here: the dialog needs numpy/pandas/scikit-learn. If one of
+            # Imported here: the dialog needs numpy (and scipy/matplotlib for variograms). If one of
             # them is missing, the plugin still loads (menu + icon) and the user
             # gets an explicit message instead of a silent plugin failure.
             try:

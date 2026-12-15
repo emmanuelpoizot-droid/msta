@@ -24,7 +24,6 @@
 
 import os
 import copy
-import pandas as pd
 import numpy as np
 
 from PyQt5 import uic, QtWidgets, QtGui, QtCore

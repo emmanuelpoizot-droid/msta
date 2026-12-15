@@ -14,7 +14,7 @@ version=0.1
 author=Emmanuel Poizot
 email=emmanuel.poizot@lecnam.net
 
-about=Provide a brief description of the plugin and its purpose.
+about=MSTA (Multi-Sediment Trend Analysis) detects sediment transport pathways from the spatial distribution of sediment parameters measured at sampling sites. It extends the classical Grain-Size Trend Analysis (GSTA, Gao and Collins) to any number of user-defined variables and trend cases: for each sample, trend vectors are computed towards its neighbours within a search area (optionally limited by barrier layers), then summed, giving the dominant transport direction (geographic azimuth) and its intensity. The plugin also provides descriptive statistics, data import from point layers or text/CSV files, and a variographic analysis tool (experimental and directional variograms, variogram map, model fitting and search ellipse). Requires numpy; the variogram tool also requires scipy and matplotlib (shipped with most QGIS installers).
 
 tracker=https://github.com/epzt/msta/issues
 repository=https://github.com/epzt/msta
@@ -22,14 +22,14 @@ repository=https://github.com/epzt/msta
 
 # Recommended items:
 
-# Uncomment the following line and add your changelog:
-# changelog=
+changelog=0.1 First public release: GSTA and MSTA trend analysis, azimuth-based vector output, variographic analysis.
 
 # Tags are comma separated with spaces allowed
-tags=python,sediment,trend analysis
+tags=python,sediment,trend analysis,sediment transport,grain size,GSTA,geostatistics,variogram,oceanography
 
 homepage=http://www.geoceano.fr/MSTA
 category=Vector
+hasProcessingProvider=no
 icon=icon.png
 # experimental flag
 experimental=False
