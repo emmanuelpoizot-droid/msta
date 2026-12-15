@@ -268,7 +268,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             # Get feature's coordinates
             try:
                 coordsset[i] = [feature.geometry().asPoint().x(), feature.geometry().asPoint().y()]
-            except:
+            except Exception as e:  # null or non-point geometry: skip the feature
+                QgsMessageLog.logMessage("Feature {} skipped: {}".format(feature.id(), e), "MSTA", Qgis.Warning)
                 continue
             # Get fields value at each feature location
             featureData = list()
@@ -332,7 +333,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             # Get feature's coordinates
             try:
                 coordsset[i] = [feature.geometry().asPoint().x(), feature.geometry().asPoint().y()]
-            except:
+            except Exception as e:  # null or non-point geometry: skip the feature
+                QgsMessageLog.logMessage("Feature {} skipped: {}".format(feature.id(), e), "MSTA", Qgis.Warning)
                 continue
             # Get fields value at each feature location
             featureData = list()
@@ -760,7 +762,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                         # Delete the variable name only from selected variable name list, variableObjectsList is not modified
                         # del self.selectedVariableNames[self.selectedVariableNames.index(variable)]
                         self.selectedVariableNames.remove(variable)
-                        self.updateLogViewPort(1, "Variable {} has been delete from selected list.".format(variable))
+                        self.updateLogViewPort(1, "Variable {} removed: no longer in the selected list.".format(variable))
                     break
 
     ###############################################
@@ -891,7 +893,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
     # 6 - compute vector component E and N taking into account computation settings -> DONE
     @pyqtSlot(bool)
     def ComputeMSTA(self):
-        assert self.temporaryLayer # Check the temporary layer is set
+        if not (self.temporaryLayer): # Check the temporary layer is set
+            raise ValueError('Invalid argument: self.temporaryLayer')
         if self.theExpressionObject.getTrendCount() == 0:
             QMessageBox.information(self, "Expression", "No expression defined yet.\nMust be set before computing any trend.")
             return

@@ -76,7 +76,8 @@ class ELLIPSE():
         return self.direction
 
     def setDirection(self, _d):
-        assert _d >= 0.0 and _d <= 360.0
+        if not (_d >= 0.0 and _d <= 360.0):
+            raise ValueError('Invalid argument: _d >= 0.0 and _d <= 360.0')
         self.direction = _d
 
     def getDirectionRadian(self):
@@ -112,8 +113,10 @@ class mstaPoint(QgsPoint):
         return self.ID
 
     def setVariables(self, _newVarList):
-        assert isinstance(_newVarList, list)
-        assert len(_newVarList) > 0
+        if not (isinstance(_newVarList, list)):
+            raise TypeError('Invalid argument: isinstance(_newVarList, list)')
+        if not (len(_newVarList) > 0):
+            raise ValueError('Invalid argument: len(_newVarList) > 0')
         self.variables = _newVarList
 
     def getVariables(self):
@@ -145,12 +148,15 @@ class mstaPoint(QgsPoint):
 
     def getVariableByName(self, _varname):
         variablesNames = [v.getName() for v in self.variables]
-        assert len(variablesNames) > 0
-        assert _varname in variablesNames
+        if not (len(variablesNames) > 0):
+            raise ValueError('Invalid argument: len(variablesNames) > 0')
+        if not (_varname in variablesNames):
+            raise ValueError('Invalid argument: _varname in variablesNames')
         return self.variables[variablesNames.index(_varname)]
 
     def getVariableByID(self, _varid):
-        assert _varid in [v.getID() for v in self.variables]
+        if not (_varid in [v.getID() for v in self.variables]):
+            raise ValueError('Invalid argument: _varid in [v.getID() for v in self.variables]')
         for vid in self.variables:
             if vid.getID() == _varid:
                 return vid
@@ -301,7 +307,8 @@ class mstaVariable():
     # Test if the current variable as same Dg, direction and tolerance than variable _other
     # convenient during process
     def isEqual(self, _other):
-        assert isinstance(_other, mstaVariable)
+        if not (isinstance(_other, mstaVariable)):
+            raise TypeError('Invalid argument: isinstance(_other, mstaVariable)')
         retValue = (self.getDg() == _other.getDg()) and (self.getSearch() == _other.getSearch()) and (self.getUnit() == _other.getUnit())
         return retValue
 
@@ -319,7 +326,8 @@ class mstaVariable():
         return self.alias
 
     def setUnit(self,_unit):
-        assert _unit in cfg.UNIT.values()
+        if not (_unit in cfg.UNIT.values()):
+            raise ValueError('Invalid argument: _unit in cfg.UNIT.values()')
         self.unit = _unit
     def getUnit(self):
         return self.unit
@@ -340,13 +348,15 @@ class mstaVariable():
         return self.search
 
     def setDg(self, _dg):
-        assert isinstance(_dg, float)
+        if not (isinstance(_dg, float)):
+            raise TypeError('Invalid argument: isinstance(_dg, float)')
         self.dg = _dg
     def getDg(self):
         return self.dg
 
     def setRange(self, _pm):
-        assert isinstance(_pm, float)
+        if not (isinstance(_pm, float)):
+            raise TypeError('Invalid argument: isinstance(_pm, float)')
         self.range = _pm
     def getRange(self):
         return self.range
@@ -363,8 +373,10 @@ class mstaVariable():
     ###############################################
     # Return features of the temporary layer which are neighboors of the variable
     def GetNeiborhoodPoints(self, temporaryLayer, centralPoint, pointsDB):
-        assert isinstance(centralPoint, mstaPoint)
-        assert isinstance(temporaryLayer, QgsVectorLayer)
+        if not (isinstance(centralPoint, mstaPoint)):
+            raise TypeError('Invalid argument: isinstance(centralPoint, mstaPoint)')
+        if not (isinstance(temporaryLayer, QgsVectorLayer)):
+            raise TypeError('Invalid argument: isinstance(temporaryLayer, QgsVectorLayer)')
         retValue = list()
         # Construct an ellipse geometry or circle when semiMajor = semiMinor
         ellipse = QgsEllipse(centralPoint, self.getSearch().getMajor(), self.getSearch().getMinor(),self.getSearch().getDirection())
@@ -391,15 +403,20 @@ class mstaTrendCase():
         # it is eventually possible to manage 2 different variables
         self.mainTrend = False  # use to manage XOR operand to trace if it is a main case
         if isinstance(_variables, list): # Two different variables
-            assert len(_variables) == 2
-            assert _comp in cfg.COMP.keys()
-            assert isinstance(_variables[0], mstaVariable) and isinstance(_variables[1], mstaVariable)
+            if not (len(_variables) == 2):
+                raise ValueError('Invalid argument: len(_variables) == 2')
+            if not (_comp in cfg.COMP.keys()):
+                raise ValueError('Invalid argument: _comp in cfg.COMP.keys()')
+            if not (isinstance(_variables[0], mstaVariable) and isinstance(_variables[1], mstaVariable)):
+                raise TypeError('Invalid argument: isinstance(_variables[0], mstaVariable) and isinstance(_variables[1], mstaVariable)')
             self.compSigne = cfg.COMP[_comp]
             self.leftVar = _variables[0]
             self.rightVar = _variables[1]
         elif _variables: # Same variable
-            assert _comp in cfg.COMP.keys()
-            assert isinstance(_variables, mstaVariable)
+            if not (_comp in cfg.COMP.keys()):
+                raise ValueError('Invalid argument: _comp in cfg.COMP.keys()')
+            if not (isinstance(_variables, mstaVariable)):
+                raise TypeError('Invalid argument: isinstance(_variables, mstaVariable)')
             self.compSigne = cfg.COMP[_comp]
             self.leftVar = _variables
             self.rightVar = _variables
@@ -417,7 +434,8 @@ class mstaTrendCase():
 
     # define equality or not between two mstaTrendCase objects
     def __eq__(self,_other):
-        assert isinstance(_other, mstaTrendCase)
+        if not (isinstance(_other, mstaTrendCase)):
+            raise TypeError('Invalid argument: isinstance(_other, mstaTrendCase)')
         if self.getLeftVar().getName() == _other.getLeftVar().getName() and \
            self.getRightVar().getName() == _other.getRightVar().getName() and \
            self.getComp() == _other.getComp():
@@ -427,7 +445,8 @@ class mstaTrendCase():
 
     # Set the main tred characteristic of the trend
     def setMainTrend(self, _bool):
-        assert _bool == True or _bool == False
+        if not (_bool == True or _bool == False):
+            raise ValueError('Invalid argument: _bool == True or _bool == False')
         self.mainTrend = _bool
     # Return Tru or False according the current state
     def isMainTrend(self):
@@ -442,9 +461,12 @@ class mstaTrendCase():
 
     # Use for specific printing in case of a GSTA trend
     def getGSTATrendText(self):
-        assert isinstance(self.leftVar, mstaVariable)
-        assert isinstance(self.rightVar, mstaVariable)
-        assert self.leftVar.getAlias() == self.rightVar.getAlias()  # The variables have to be the same (m, sd or sk)
+        if not (isinstance(self.leftVar, mstaVariable)):
+            raise TypeError('Invalid argument: isinstance(self.leftVar, mstaVariable)')
+        if not (isinstance(self.rightVar, mstaVariable)):
+            raise TypeError('Invalid argument: isinstance(self.rightVar, mstaVariable)')
+        if not (self.leftVar.getAlias() == self.rightVar.getAlias()):  # The variables have to be the same (m, sd or sk)
+            raise ValueError('Invalid argument: self.leftVar.getAlias() == self.rightVar.getAlias()')
         retValue = ""
         if self.leftVar.getAlias() == "Mean":  # Mean
             if self.compSigne == cfg.COMP['sup']:
@@ -479,21 +501,24 @@ class mstaTrendCase():
         return self.ID
 
     def setComp(self, _op):
-        assert _op != ''
+        if not (_op != ''):
+            raise ValueError("Invalid argument: _op != ''")
         self.compSigne = cfg.COMP[_op]
 
     def getComp(self):
         return(self.compSigne)
 
     def setLeftVar(self, _var):
-        assert isinstance(_var, mstaVariable)
+        if not (isinstance(_var, mstaVariable)):
+            raise TypeError('Invalid argument: isinstance(_var, mstaVariable)')
         self.leftVar = _var
 
     def getLeftVar(self):
         return self.leftVar
 
     def setRightVar(self, _var):
-        assert isinstance(_var, mstaVariable)
+        if not (isinstance(_var, mstaVariable)):
+            raise TypeError('Invalid argument: isinstance(_var, mstaVariable)')
         self.rightVar = _var
 
     def getRightVar(self):
@@ -541,7 +566,8 @@ class mstaComposedTrendCase():
         self.composedGSTATrend = False # by default it is false, can be change through dedicated function
         self.mainTrend = False  # use to manage XOR operand to trace if it is a main case
         if isinstance(_trendCase, list): # list of trend cases, minimum 2 trends
-            assert isinstance(_op, list) or isinstance(_op, mstaOperand) # At least one operand object must be defined
+            if not (isinstance(_op, list) or isinstance(_op, mstaOperand)): # At least one operand object must be defined
+                raise TypeError('Invalid argument: isinstance(_op, list) or isinstance(_op, mstaOperand)')
             if isinstance(_op, list):
                 self.operandList = _op  # A list of operand is given
             else:
@@ -570,7 +596,8 @@ class mstaComposedTrendCase():
         return errorStr == "", errorStr
 
     def __getitem__(self, item):
-        assert item < len(self.trendsList)
+        if not (item < len(self.trendsList)):
+            raise ValueError('Invalid argument: item < len(self.trendsList)')
         return self.trendsList[item]
 
     def __str__(self): # Complex print which take care of GSTA like trend cases
@@ -588,7 +615,8 @@ class mstaComposedTrendCase():
 
     # Set the main tred characteristic of the trend
     def setMainTrend(self, _bool):
-        assert _bool == True or _bool == False
+        if not (_bool == True or _bool == False):
+            raise ValueError('Invalid argument: _bool == True or _bool == False')
         self.mainTrend = _bool
 
     # Return True or False according the current state
@@ -597,10 +625,12 @@ class mstaComposedTrendCase():
 
     # For convenience and to be homogeneous with mstaTrendCase class
     def getGSTATrendText(self):
-        assert isinstance(self, mstaComposedTrendCase)
+        if not (isinstance(self, mstaComposedTrendCase)):
+            raise TypeError('Invalid argument: isinstance(self, mstaComposedTrendCase)')
         retValue = ""
         for c in self.getTrend():
-            assert isinstance(c, mstaTrendCase)
+            if not (isinstance(c, mstaTrendCase)):
+                raise TypeError('Invalid argument: isinstance(c, mstaTrendCase)')
             retValue += c.getGSTATrendText()
         retValue += "\n"
         return retValue
@@ -619,7 +649,8 @@ class mstaComposedTrendCase():
 
     # Equality between two mstaComposedTrendCase objects
     def __eq__(self, _other):
-        assert isinstance(_other, mstaComposedTrendCase)
+        if not (isinstance(_other, mstaComposedTrendCase)):
+            raise TypeError('Invalid argument: isinstance(_other, mstaComposedTrendCase)')
         if self.getTrendCount() != _other.getTrendCount(): # if not same length of trend list -> equal = False
             return False
         # from here both list have same length
@@ -656,13 +687,15 @@ class mstaComposedTrendCase():
 
     # Add an operand to the list
     def addOperand(self, _op):
-        assert isinstance(_op, mstaOperand)
+        if not (isinstance(_op, mstaOperand)):
+            raise TypeError('Invalid argument: isinstance(_op, mstaOperand)')
         self.operandList.append(_op)
 
     def getOperand(self, *args):
         if len(args) > 0:
             _id = args[0]
-            assert _id < len(self.operandList)
+            if not (_id < len(self.operandList)):
+                raise ValueError('Invalid argument: _id < len(self.operandList)')
             return self.operandList[_id]
         else:
             return self.operandList
@@ -673,7 +706,8 @@ class mstaComposedTrendCase():
     def getTrend(self, *args):
         if len(args) > 0:
             _id = args[0]  # args[0] is an integer
-            assert _id < len(self.trendsList)
+            if not (_id < len(self.trendsList)):
+                raise ValueError('Invalid argument: _id < len(self.trendsList)')
             return self.trendsList[_id]
         else:
             return self.trendsList
@@ -685,24 +719,28 @@ class mstaComposedTrendCase():
         return None
 
     def getFirstTrend(self):
-        assert len(self.trendsList) >= 1
+        if not (len(self.trendsList) >= 1):
+            raise ValueError('Invalid argument: len(self.trendsList) >= 1')
         return self.trendsList[0]
 
     def getLastTrend(self):
-        assert len(self.trendsList) >= 1
+        if not (len(self.trendsList) >= 1):
+            raise ValueError('Invalid argument: len(self.trendsList) >= 1')
         return self.trendsList[-1]
 
     def getTrendCount(self):
         return len(self.trendsList)
 
     def addTrendCase(self, _trendcase, _operand = None):
-        assert isinstance(_trendcase, mstaTrendCase) or isinstance(_trendcase, mstaComposedTrendCase)
+        if not (isinstance(_trendcase, mstaTrendCase) or isinstance(_trendcase, mstaComposedTrendCase)):
+            raise TypeError('Invalid argument: isinstance(_trendcase, mstaTrendCase) or isinstance(_trendcase, mstaComposedTrendCase)')
         #if _operand != cfg.OPERAND['none'] and not _operand: # If no operand just store the trend case
         #    self.operandList.append(_operand)
         self.trendsList.append(_trendcase)
 
     def deleteTrendCase(self, _trendcase):
-        assert _trendcase in self.trendsList
+        if not (_trendcase in self.trendsList):
+            raise ValueError('Invalid argument: _trendcase in self.trendsList')
         for t in self.trendsList:
             if t == _trendcase:
                 for op in self.operandList:
@@ -716,7 +754,8 @@ class mstaComposedTrendCase():
                 self.trendsList.remove(t)
 
     def deleteOperand(self, _op):
-        assert _op in self.operandList
+        if not (_op in self.operandList):
+            raise ValueError('Invalid argument: _op in self.operandList')
         for op in self.operandList:
             if op == _op:
                 self.operandList.remove(op)
@@ -780,9 +819,12 @@ class mstaOperand():
     def __init__(self, _op = cfg.OPERAND['none'], _idLeft = None, _idRight = None, _level = None):
         self.ID = next(mstaOperand.mOP)
         if _op != cfg.OPERAND['none']:  # if an operand is given there must be two trend cases given
-            assert _idLeft != None
-            assert _idRight != None
-            assert _level != None
+            if not (_idLeft != None):
+                raise ValueError('Invalid argument: _idLeft != None')
+            if not (_idRight != None):
+                raise ValueError('Invalid argument: _idRight != None')
+            if not (_level != None):
+                raise ValueError('Invalid argument: _level != None')
             self.idTrendLeft = _idLeft       # ID of the left case
             self.idTrendRight = _idRight     # ID of the right case
             self.level = _level     # Level of the trend case
@@ -798,10 +840,14 @@ class mstaOperand():
 
     # Set full OPERAND information
     def setOperand(self, _op, _idLeft, _idRight, _level = None):
-        assert _op != cfg.OPERAND['none'] and _op in cfg.OPERAND.values()
-        assert _idLeft != None
-        assert _idRight != None
-        assert _level != None
+        if not (_op != cfg.OPERAND['none'] and _op in cfg.OPERAND.values()):
+            raise ValueError("Invalid argument: _op != cfg.OPERAND['none'] and _op in cfg.OPERAND.values()")
+        if not (_idLeft != None):
+            raise ValueError('Invalid argument: _idLeft != None')
+        if not (_idRight != None):
+            raise ValueError('Invalid argument: _idRight != None')
+        if not (_level != None):
+            raise ValueError('Invalid argument: _level != None')
         self.idTrendLeft = _idLeft
         self.idTrendRight = _idRight
         self.level = _level
@@ -809,7 +855,8 @@ class mstaOperand():
 
     # just set the operand variable
     def setOP(self, _op):
-        assert _op != cfg.OPERAND['none'] and _op in cfg.OPERAND.values()
+        if not (_op != cfg.OPERAND['none'] and _op in cfg.OPERAND.values()):
+            raise ValueError("Invalid argument: _op != cfg.OPERAND['none'] and _op in cfg.OPERAND.values()")
         self.op = _op
 
     def getOP(self):
@@ -825,7 +872,8 @@ class mstaOperand():
         return None
 
     def setLeftTrendID(self, _id):
-        assert _id != None
+        if not (_id != None):
+            raise ValueError('Invalid argument: _id != None')
         self.idTrendLeft = _id
 
     def eraseLeftTrendID(self):
@@ -841,7 +889,8 @@ class mstaOperand():
         return None
 
     def setRightTrendID(self, _id):
-        assert _id != None
+        if not (_id != None):
+            raise ValueError('Invalid argument: _id != None')
         self.idTrendRight = _id
 
     def eraseRightTrendID(self):
@@ -899,25 +948,29 @@ class mstaResults():
             self.SetDistance(d)
 
     def SetEasting(self, _value):
-        assert isinstance(_value, float)
+        if not (isinstance(_value, float)):
+            raise TypeError('Invalid argument: isinstance(_value, float)')
         self.easting.append(_value)
 
     def GetEasting(self, *args):
         if len(args) > 0:
             _id = args[0]  # args[0] is an integer
-            assert _id < len(self.easting)
+            if not (_id < len(self.easting)):
+                raise ValueError('Invalid argument: _id < len(self.easting)')
             return self.easting[_id]
         else:
             return sum(self.easting)
 
     def SetNorthing(self, _value):
-        assert isinstance(_value, float)
+        if not (isinstance(_value, float)):
+            raise TypeError('Invalid argument: isinstance(_value, float)')
         self.northing.append(_value)
 
     def GetNorthing(self, *args):
         if len(args) > 0:
             _id = args[0]  # args[0] is an integer
-            assert _id < len(self.northing)
+            if not (_id < len(self.northing)):
+                raise ValueError('Invalid argument: _id < len(self.northing)')
             return self.northing[_id]
         else:
             return sum(self.northing)
@@ -925,13 +978,15 @@ class mstaResults():
     def GetDistance(self, *args):
         if len(args) > 0:
             _id = args[0]  # args[0] is an integer
-            assert _id < len(self.distance)
+            if not (_id < len(self.distance)):
+                raise ValueError('Invalid argument: _id < len(self.distance)')
             return self.distance[_id]
         else:
             return sum(self.distance)
 
     def GetNormalizedDistance(self):
-        assert isinstance(self.distance, list)
+        if not (isinstance(self.distance, list)):
+            raise TypeError('Invalid argument: isinstance(self.distance, list)')
         if len(self.distance) > 0:
             return sum(self.normalize(self.distance)) / len(self.distance)
         else:
@@ -942,11 +997,13 @@ class mstaResults():
         return float(np.hypot(self.GetEasting(), self.GetNorthing()))
 
     def SetDistance(self, _value):
-        assert isinstance(_value, float)
+        if not (isinstance(_value, float)):
+            raise TypeError('Invalid argument: isinstance(_value, float)')
         self.distance.append(_value)
 
     def SetUsedNeighbor(self, _nbc):
-        assert isinstance(_nbc, int)
+        if not (isinstance(_nbc, int)):
+            raise TypeError('Invalid argument: isinstance(_nbc, int)')
         self.usedNeighborPointCount = _nbc
 
     def GetUsedNeighbor(self):
