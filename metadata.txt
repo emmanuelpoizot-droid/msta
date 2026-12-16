@@ -9,9 +9,10 @@
 [general]
 name=MSTA
 qgisMinimumVersion=3.16
+qgisMaximumVersion=4.99
 supportsQt6=True
 description=Multi-Sediment Trend Analysis
-version=0.4
+version=0.4.1
 author=Emmanuel Poizot
 email=emmanuel.poizot@lecnam.net
 
@@ -23,7 +24,8 @@ repository=https://github.com/emmanuelpoizot-droid/msta
 
 # Recommended items:
 
-changelog=0.4 Trend cases use the +/- tolerance of the variables (equal when the intervals overlap). Missing values (NULL, empty cells) are ignored instead of read as 0. Optional distance weighting (1/D, 1/D², none) and Monte Carlo permutation test (PValue field). Computation in a background task, spatial indexes for neighbours and barriers (reprojected). Save/load a configuration (JSON), arrow style of the result layer, export to GeoPackage. Processing algorithm "Trend analysis from a configuration". French translation of the interface. Fixes: text fields with QGIS 3.38+/4, neighbours found by ID, arithmetic operators of the variables.
+changelog=0.4.1 Installable on QGIS 4 (qgisMaximumVersion=4.99).
+    0.4 Trend cases use the +/- tolerance of the variables (equal when the intervals overlap). Missing values (NULL, empty cells) are ignored instead of read as 0. Optional distance weighting (1/D, 1/D², none) and Monte Carlo permutation test (PValue field). Computation in a background task, spatial indexes for neighbours and barriers (reprojected). Save/load a configuration (JSON), arrow style of the result layer, export to GeoPackage. Processing algorithm "Trend analysis from a configuration". French translation of the interface. Fixes: text fields with QGIS 3.38+/4, neighbours found by ID, arithmetic operators of the variables.
     0.3 QGIS 4 (Qt6) compatibility: qgis.PyQt imports, fully scoped Qt enums, exec() instead of exec_(), QgsField types via QMetaType. Still works with QGIS 3.16+.
     0.2 Security scan fixes: explicit argument checks instead of assert, no build artefacts in the package.
     0.1 First public release: GSTA and MSTA trend analysis, azimuth-based vector output, variographic analysis.

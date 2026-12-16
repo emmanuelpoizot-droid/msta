@@ -60,5 +60,20 @@ class TestInit(unittest.TestCase):
 
             self.assertIn(expectation, dict(metadata), message)
 
+    def test_compatible_with_this_qgis(self):
+        """The plugin manager of the running QGIS (3 or 4) accepts the plugin (min/max versions)."""
+        from qgis.core import Qgis
+        parser = configparser.ConfigParser()
+        parser.optionxform = str
+        parser.read(os.path.join(os.path.dirname(__file__), os.pardir, 'metadata.txt'))
+        general = dict(parser.items('general'))
+        minimum = general['qgisMinimumVersion']
+        maximum = general.get('qgisMaximumVersion', minimum.split('.')[0] + '.99')
+        current = Qgis.QGIS_VERSION.split('-')[0]
+        def majorMinor(v):
+            return tuple(int(x) for x in v.split('.')[:2])
+        self.assertTrue(majorMinor(minimum) <= majorMinor(current) <= majorMinor(maximum),
+                        f'QGIS {current} outside {minimum} - {maximum}')
+
 if __name__ == '__main__':
     unittest.main()
