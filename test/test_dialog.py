@@ -17,7 +17,10 @@ if os.path.dirname(_root) not in sys.path:
 utilities = importlib.import_module(f"{_pkg}.test.utilities")
 QGIS_APP, CANVAS, IFACE, PARENT = utilities.get_qgis_app()
 
-from qgis.core import QgsProject  # noqa: E402
+import math  # noqa: E402
+import time  # noqa: E402
+
+from qgis.core import QgsProject, QgsApplication  # noqa: E402
 
 dialogModule = importlib.import_module(f"{_pkg}.multi_sediment_trend_analysis_dialog")
 core = importlib.import_module(f"{_pkg}.mstaCoreClass")
@@ -51,6 +54,14 @@ class TestDialog(unittest.TestCase):
         M = d.points[0].getVariableByName("M")
         d.theExpressionObject = core.mstaComposedTrendCase(core.mstaTrendCase(M, 'inf'))
         d.ComputeMSTA()
+        # The computation runs in a background task: wait for the results
+        self.assertFalse(d.menuBar().isEnabled())
+        start = time.time()
+        while d.computeTask is not None and time.time() - start < 30:
+            QgsApplication.processEvents()
+            time.sleep(0.01)
+        self.assertIsNone(d.computeTask, "computation not finished")
+        self.assertTrue(d.menuBar().isEnabled())
 
         feats = {f.id(): f for f in d.temporaryLayer.getFeatures()}
         # From (0, 0): neighbours at North and East are both larger -> azimuth 45
@@ -62,6 +73,24 @@ class TestDialog(unittest.TestCase):
         # From (10, 0): only (10, 10) is larger and within 12 m -> North
         self.assertAlmostEqual(feats[2]["Angle"], 0.0)
         self.assertAlmostEqual(feats[2]["Module"], 0.1)
+
+    def test_read_layer_null_is_nan(self):
+        from qgis.core import QgsVectorLayer, QgsFeature, QgsGeometry, QgsPointXY
+        vl = QgsVectorLayer("point?crs=EPSG:2154&field=M:double&field=name:string", "l", "memory")
+        feats = []
+        for xy, m in (((0, 0), 1.5), ((1, 1), None), (None, 2.0)):
+            f = QgsFeature(vl.fields())
+            if xy is not None:
+                f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(*xy)))
+            f["M"] = m
+            f["name"] = "a"
+            feats.append(f)
+        vl.dataProvider().addFeatures(feats)
+        coords, data, names = self.dialog.ReadPointLayer(vl)
+        self.assertEqual(names, ["M"])          # numeric fields only
+        self.assertEqual(coords.shape, (2, 2))  # feature without geometry skipped
+        self.assertEqual(data[0, 0], 1.5)
+        self.assertTrue(math.isnan(data[1, 0]))  # NULL -> NaN, not 0
 
 
 if __name__ == "__main__":

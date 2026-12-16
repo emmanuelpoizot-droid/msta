@@ -245,5 +245,56 @@ class TestPointTrend(unittest.TestCase):
         self.assertEqual(r.GetTrendCount(t2.getTrendName()), 1)
 
 
+class TestSearchContext(unittest.TestCase):
+    """Spatial index search (used by the background task) gives the same neighbours as the layer search."""
+
+    def test_same_as_layer(self):
+        import random
+        rnd = random.Random(3)
+        coords = [(rnd.uniform(0, 100), rnd.uniform(0, 100)) for _ in range(60)]
+        vl = memoryLayer(coords)
+        pts = {f.id(): point(f.id(), *c, M=0.0) for c, f in zip(coords, vl.getFeatures())}
+        ctx = core.mstaSearchContext(list(pts.values()), vl.crs())
+        v = variable("M", 0.0)
+        v.setSearch(30.0, 12.0, 35.0)
+        for p in pts.values():
+            a = sorted(q.getID() for q in v.GetNeiborhoodPoints(vl, p, pts))
+            b = sorted(q.getID() for q in v.GetNeiborhoodPoints(ctx, p, pts))
+            self.assertEqual(a, b)
+
+    def test_barrier_other_crs(self):
+        # Points in EPSG:2154, barrier in EPSG:4326 around the same place: it is reprojected
+        from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject
+        src = QgsCoordinateReferenceSystem("EPSG:2154")
+        dst = QgsCoordinateReferenceSystem("EPSG:4326")
+        tr = QgsCoordinateTransform(src, dst, QgsProject.instance())
+        x0, y0 = 650000.0, 6860000.0
+        a = tr.transform(QgsPointXY(x0 - 50, y0 + 5))
+        b = tr.transform(QgsPointXY(x0 + 50, y0 + 5))
+        barrier = QgsVectorLayer("linestring?crs=EPSG:4326", "b", "memory")
+        f = QgsFeature()
+        f.setGeometry(QgsGeometry.fromPolylineXY([a, b]))
+        barrier.dataProvider().addFeatures([f])
+        p0, pN, pE = point(1, x0, y0, M=0.0), point(2, x0, y0 + 10, M=0.0), point(3, x0 + 10, y0, M=0.0)
+        ctx = core.mstaSearchContext([p0, pN, pE], src, [barrier])
+        self.assertTrue(ctx.crossesBarrier(p0, pN))
+        self.assertFalse(ctx.crossesBarrier(p0, pE))
+
+    def test_task_run(self):
+        task_mod = importlib.import_module(f"{_pkg}.mstaComputeTask")
+        M = variable("M", 0.0)
+        M.setSearch(15.0, 15.0, 0.0)
+        pts = [point(1, 0, 0, M=1.0), point(2, 0, 10, M=2.0), point(3, 10, 0, M=float("nan"))]
+        expr = core.mstaComposedTrendCase(core.mstaTrendCase(M, 'inf'))
+        ctx = core.mstaSearchContext(pts)
+        task = task_mod.mstaComputeTask(pts, ctx, expr, core.getExpressionVariables(expr))
+        self.assertTrue(task.run())
+        r = task.results[1]
+        # The point with a missing value (NaN) gives no vector
+        self.assertEqual(r.GetUsedNeighbor(), 1)
+        self.assertAlmostEqual(r.GetAzimuth(), 0.0)
+        self.assertEqual(task.results[3].GetUsedNeighbor(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

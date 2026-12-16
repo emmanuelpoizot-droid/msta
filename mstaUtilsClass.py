@@ -41,7 +41,11 @@ from qgis.PyQt.QtCore import QObject, pyqtSlot, Qt
 import itertools as it
 from functools import partial
 from qgis.gui import QgsMapLayerComboBox,QgsMapCanvas
-from qgis.core import QgsMapLayerProxyModel, QgsMapLayerType
+from qgis.core import QgsMapLayerProxyModel, QgsVectorLayer, Qgis
+
+# Point layer filter (Qgis.LayerFilter since QGIS 3.34, QgsMapLayerProxyModel before)
+_POINT_LAYER_FILTER = (Qgis.LayerFilter.PointLayer if hasattr(Qgis, "LayerFilter")
+                       else QgsMapLayerProxyModel.PointLayer)
 
 from .ui_about_msta import Ui_AboutDlg as AboutDlg
 from .ui_set_gsta_variables_dialog import Ui_setGSTAVariablesDialog as setGSTAVarDlg
@@ -196,21 +200,21 @@ class setGSTAVariablesDlg(QDialog, setGSTAVarDlg):
         try:
             id = self.getVariableDefinitionAliasIndex('Mean')
             return self.variablesDefinition[id]
-        except:
+        except (ValueError, IndexError):  # No variable with this alias
             return ''
 
     def getSortingVariableName(self):
         try:
             id = self.getVariableDefinitionAliasIndex('Sorting')
             return self.variablesDefinition[id]
-        except:
+        except (ValueError, IndexError):  # No variable with this alias
             return ''
 
     def getSkewnessVariableName(self):
         try:
             id = self.getVariableDefinitionAliasIndex('Skewness')
             return self.variablesDefinition[id]
-        except:
+        except (ValueError, IndexError):  # No variable with this alias
             return ''
 
     def getGSTAVariablesDefinitions(self):
@@ -1184,7 +1188,7 @@ class SelectBarrierLayerDlg(QDialog):
         self.mapLayersDict = dict()
         for vl in layers:
             # Construction of the initial dictionary of checkboxes and IDs
-            if vl.type() == QgsMapLayerType.VectorLayer:
+            if isinstance(vl, QgsVectorLayer):
                 self.checkBoxLayerDict[vl.name()] = QCheckBox(vl.name())
                 self.mapLayersDict[vl.name()] = vl
                 if vl.name() in [bl.name() for bl in barrierLayerList]:
@@ -1241,7 +1245,7 @@ class SelectVectorLayerDlg(QDialog):
         self.setWindowTitle("Select a vector layer")
         self.gridLayout = QGridLayout()
         self.vectorLayersComboBox = QgsMapLayerComboBox()
-        self.vectorLayersComboBox.setFilters(QgsMapLayerProxyModel.PointLayer)
+        self.vectorLayersComboBox.setFilters(_POINT_LAYER_FILTER)
         self.gridLayout.addWidget(self.vectorLayersComboBox, 0, 0)
         self.buttonBox = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.gridLayout.addWidget(self.buttonBox, 1, 0)

@@ -42,9 +42,22 @@ from .pyMstaTextFileAnalysisDialog import pyMstaTextFileAnalysisDialog
 from .mstaCoreClass import mstaPoint as mp
 from .mstaCoreClass import mstaVariable as mv
 from .mstaCoreClass import mstaTrendCase, mstaComposedTrendCase, mstaOperand, mstaResults
-from .mstaCoreClass import getExpressionVariables, findNeighbours, computePointTrend
+from .mstaCoreClass import getExpressionVariables, mstaSearchContext
+from .mstaComputeTask import mstaComputeTask
 from .mstaUtilsClass import *
 from . import config as cfg
+
+
+# Point geometry type (Qgis.GeometryType since QGIS 3.30, QgsWkbTypes before)
+_POINT_GEOMETRY = Qgis.GeometryType.Point if hasattr(Qgis, "GeometryType") else QgsWkbTypes.PointGeometry
+
+
+# True for a NULL attribute value (None with QGIS 4, a null QVariant with QGIS 3)
+def _isNull(_value):
+    if _value is None:
+        return True
+    isNull = getattr(_value, "isNull", None)
+    return bool(isNull()) if callable(isNull) else False
 
 
 def _newField(name, typeName):
@@ -62,6 +75,9 @@ Ui_MainWindow, _ = uic.loadUiType(os.path.join(os.path.dirname(__file__), 'ui_mu
 # Old way to load the dialog
 #from .ui_multi_sediment_trend_analysis_dialog_base  import Ui_MainWindow
 class mstaDialog(QMainWindow, Ui_MainWindow):
+    # Emitted when the results of a computation have been written to the temporary layer
+    computeFinished = pyqtSignal()
+
     def __init__(self, _iface, parent=None):
         """Constructor."""
         super(mstaDialog, self).__init__(parent)
@@ -139,6 +155,16 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.textwidget.setTabStopDistance(50)
         self.temporaryLayer = ""
         self.barrierListLayers = list()
+        self.computeTask = None  # Background computation in progress
+
+    # Cancel a running computation when the window is closed
+    def closeEvent(self, _event):
+        if self.computeTask is not None:
+            self.computeTask.onFinished = None
+            self.computeTask.cancel()
+            self.computeTask = None
+            self.menuBar().setEnabled(True)
+        super().closeEvent(_event)
 
     ###############################################
     @pyqtSlot(bool)
@@ -179,8 +205,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                                             delimiter=importDlg.currentSeparator,
                                             skip_header=importDlg.getNumberOfFirstLineToSkip(),
                                             names=True,
-                                            missing_values=("0", " "),
-                                            filling_values=0.0,
+                                            missing_values=("", " ", "NA", "NaN", "nan", "NULL"),
+                                            filling_values=np.nan,   # missing value: NaN, never 0
                                             invalid_raise=True,
                                             usecols=tuple(varids),
                                             dtype=None
@@ -199,8 +225,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                                             delimiter=importDlg.currentSeparator,
                                             skip_header=importDlg.getNumberOfFirstLineToSkip(),
                                             names=tuple(varnames),
-                                            missing_values=("0", " "),
-                                            filling_values=0.0,
+                                            missing_values=("", " ", "NA", "NaN", "nan", "NULL"),
+                                            filling_values=np.nan,   # missing value: NaN, never 0
                                             invalid_raise=True,
                                             usecols=tuple(varids),
                                             dtype=None
@@ -215,8 +241,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                                             dtype=[('x','f8'),('y','f8')]
                                             )
                 QMessageBox.information(self, "Import data...", f'{coordsset.shape} lines - {dataset.shape}columns.')
-            except ValueError:
-                QMessageBox.critical(self, "Load data file error", "An error occured while reading data file.\nNo data imported")
+            except ValueError as e:
+                QMessageBox.critical(self, "Load data file error", f"An error occured while reading data file:\n{e}\nNo data imported")
                 return
         else:
             self.updateLogViewPort(6, f'No points imported')
@@ -240,14 +266,16 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             # Create a temporary layer and add it to the current project
             self.updateLogViewPort(7, f'{coordsset}')
             self.temporaryLayer = self.CreateTemporaryLayer(coordsset, QFileInfo(fullPathFileName).baseName(), referenceSystem)
-        except:
-            QMessageBox.critical(self, "Temporary layer error", "An error occured while creating temporary layer.")
+        except Exception as e:
+            QMessageBox.critical(self, "Temporary layer error",
+                                 f"An error occured while creating temporary layer:\n{e}")
             return
         try:
             # Create the database use for computations
             self.theVariablesObject, self.points = self.createPointDB(dataset, varnames, coordsset)
-        except:
-            QMessageBox.critical(self, "Database initialisation error", "An error occured during database creation")
+        except Exception as e:
+            QMessageBox.critical(self, "Database initialisation error",
+                                 f"An error occured during database creation:\n{e}")
             return
 
         # Save information before living, just de names, variables are not created yet
@@ -263,6 +291,48 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         return
 
     ###############################################
+    # Read the point coordinates and the numeric fields of a vector layer.
+    # A NULL attribute is a missing value (NaN), never 0. Features without a point geometry are skipped.
+    # Return (coordsset, dataset, varnames): np.array (n, 2), np.array (n, number of variables), field names
+    def ReadPointLayer(self, _dataLayer):
+        fields = _dataLayer.fields()
+        varnames = [fields.at(i).name() for i in range(fields.count()) if fields.at(i).isNumeric()]
+        coords = list()
+        rows = list()
+        skipped = 0
+        for feature in _dataLayer.getFeatures():
+            geom = feature.geometry()
+            if geom is None or geom.isNull() or geom.isEmpty():
+                skipped += 1
+                continue
+            try:
+                pt = geom.asPoint()
+            except Exception:  # Multipoint: its first point
+                parts = geom.asMultiPoint() if geom.isMultipart() else []
+                if len(parts) == 0:
+                    skipped += 1
+                    continue
+                pt = parts[0]
+            row = list()
+            for name in varnames:
+                value = feature.attribute(name)
+                try:
+                    row.append(np.nan if _isNull(value) else float(value))
+                except (TypeError, ValueError):
+                    row.append(np.nan)
+            coords.append([pt.x(), pt.y()])
+            rows.append(row)
+        if skipped:
+            QgsMessageLog.logMessage(f"{skipped} feature(s) without point geometry skipped", "MSTA",
+                                     Qgis.MessageLevel.Warning)
+            self.updateLogViewPort(6, f"{skipped} feature(s) without point geometry skipped")
+        dataset = np.array(rows, dtype=float).reshape(len(rows), len(varnames))
+        missing = int(np.isnan(dataset).sum())
+        if missing:
+            self.updateLogViewPort(6, f"{missing} missing value(s) (NULL): they are ignored in the computations")
+        return np.array(coords, dtype=float).reshape(len(coords), 2), dataset, varnames
+
+    ###############################################
     @pyqtSlot(bool)
     def ShapeLayerFileImport(self):
         # Get a point layer
@@ -270,45 +340,24 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         if not dlg.exec():
             return
         dataLayer = dlg.GetSeletedLayer()
-        # retreive the name of the variables (fields) from the layer
-        varnames = list()
-        for i in range(dataLayer.fields().count()):
-            if dataLayer.fields().at(i).isNumeric() :
-                varnames.append(dataLayer.fields().at(i).name())
-
-        coordsset = np.zeros((dataLayer.featureCount(),2))
-        dataset = np.zeros((dataLayer.featureCount(), len(varnames)))
-        i = 0
-        for feature in dataLayer.getFeatures():
-            # Get feature's coordinates
-            try:
-                coordsset[i] = [feature.geometry().asPoint().x(), feature.geometry().asPoint().y()]
-            except Exception as e:  # null or non-point geometry: skip the feature
-                QgsMessageLog.logMessage("Feature {} skipped: {}".format(feature.id(), e), "MSTA", Qgis.Warning)
-                continue
-            # Get fields value at each feature location
-            featureData = list()
-            for j in varnames:
-                if feature.attribute(j) == None:
-                    featureData.append(0.0)
-                else:
-                    featureData.append(feature.attribute(j))
-            dataset[i] = featureData
-            i += 1
+        coordsset, dataset, varnames = self.ReadPointLayer(dataLayer)
+        if len(coordsset) == 0 or len(varnames) == 0:
+            QMessageBox.critical(self, "Import", f"No point with numeric fields in the layer {dataLayer.name()}.")
+            return
 
         # Create a temporary layer and add it to the current project
         # Create the database use for computations
         try:
-            self.temporaryLayer = self.CreateTemporaryLayer(coordsset, dataLayer.name(), dataLayer.sourceCrs().srsid())
-        except:
+            self.temporaryLayer = self.CreateTemporaryLayer(coordsset, dataLayer.name(), dataLayer.sourceCrs().authid())
+        except Exception as e:
             QMessageBox.critical(self, "Temporary layer error",
-                                 "An error occured while creating temporary layer.")
+                                 f"An error occured while creating temporary layer:\n{e}")
             return
         try:
             self.theVariablesObject, self.points = self.createPointDB(dataset, varnames, coordsset)
-        except:
+        except Exception as e:
             QMessageBox.critical(self, "Database initialisation error",
-                                 "An error occured during database creation")
+                                 f"An error occured during database creation:\n{e}")
             return
 
         # Save information before living, just de names, variables are not created yet
@@ -331,49 +380,28 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         if not isinstance(dataLayer, QgsVectorLayer):
             QMessageBox.critical(self,"Error type", "Could not import data from {} type".format(type(dataLayer).__name__))
             return
-        if dataLayer.geometryType() != QgsWkbTypes.PointGeometry and dataLayer.geometryType() != QgsWkbTypes.Point:
+        if dataLayer.geometryType() != _POINT_GEOMETRY:
             QMessageBox.critical(self,"Error type", "Could not import data from vector layer type {}".format(dataLayer.geometryType()))
             return
 
-        # retreive the name of the variables (fields) from the layer
-        varnames = list()
-        for i in range(dataLayer.fields().count()):
-            if dataLayer.fields().at(i).isNumeric():
-                varnames.append(dataLayer.fields().at(i).name())
-
-        coordsset = np.zeros((dataLayer.featureCount(),2))
-        dataset = np.zeros((dataLayer.featureCount(), len(varnames)))
-        i = 0
-        for feature in dataLayer.getFeatures():
-            # Get feature's coordinates
-            try:
-                coordsset[i] = [feature.geometry().asPoint().x(), feature.geometry().asPoint().y()]
-            except Exception as e:  # null or non-point geometry: skip the feature
-                QgsMessageLog.logMessage("Feature {} skipped: {}".format(feature.id(), e), "MSTA", Qgis.Warning)
-                continue
-            # Get fields value at each feature location
-            featureData = list()
-            for j in varnames:
-                if feature.attribute(j) == None:
-                    featureData.append(0.0)
-                else:
-                    featureData.append(feature.attribute(j))
-            dataset[i] = featureData
-            i += 1
+        coordsset, dataset, varnames = self.ReadPointLayer(dataLayer)
+        if len(coordsset) == 0 or len(varnames) == 0:
+            QMessageBox.critical(self, "Import", f"No point with numeric fields in the layer {dataLayer.name()}.")
+            return
 
         # Create a temporary layer and add it to the current project
         # Create the database use for computations
         try:
             self.temporaryLayer = self.CreateTemporaryLayer(coordsset, dataLayer.name(), dataLayer.sourceCrs().authid())
-        except:
+        except Exception as e:
             QMessageBox.critical(self, "Temporary layer error",
-                                 "An error occured while creating temporary layer.")
+                                 f"An error occured while creating temporary layer:\n{e}")
             return
         try:
             self.theVariablesObject, self.points = self.createPointDB(dataset, varnames, coordsset)
-        except:
+        except Exception as e:
             QMessageBox.critical(self, "Database initialisation error",
-                                 "An error occured during database creation")
+                                 f"An error occured during database creation:\n{e}")
             return
 
         # Save information before living, just de names, variables are not created yet
@@ -971,53 +999,51 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             QMessageBox.information(self, "Expression", "No expression defined yet.\nMust be set before computing any trend.")
             return
 
+        if self.computeTask is not None:
+            QMessageBox.information(self, "Computation", "A computation is already running.")
+            return
+
         # Get list of the unique variables used
         varsList = getExpressionVariables(self.theExpressionObject)
+        # Spatial indexes of the points and barriers, built here in the main thread:
+        # the computation itself runs in a QGIS background task (see the task bar of QGIS, it can be cancelled)
+        context = mstaSearchContext(self.points, self.temporaryLayer.crs(), self.barrierListLayers)
+        self.computeTask = mstaComputeTask(self.points, context, self.theExpressionObject, varsList,
+                                           self.ComputeMSTAFinished)
+        # Data, variables and trends cannot be modified during the computation
+        self.menuBar().setEnabled(False)
+        self.updateLogViewPort(999, "Start computation... (progress in the QGIS task bar)")
+        QgsApplication.taskManager().addTask(self.computeTask)
+        return
 
-        # Definition of a progress bar to show computation progression
-        progress = QProgressDialog("Computation in progress...", "Cancel", 0, len(self.points), self)
-        progress.setWindowFlags(QtCore.Qt.WindowType.Dialog | QtCore.Qt.WindowType.FramelessWindowHint | QtCore.Qt.WindowType.CustomizeWindowHint)
-        progress.setModal(True)
-        progress.setMinimumDuration(0)
-        # progress.setCancelButton(None)  # Remove the cancel button.
-        pbCount = 0
-
-        self.updateLogViewPort(999, "Start computation...")
-        self.temporaryLayer.startEditing()
-        # Points by ID: neighbours are found from the feature IDs of the temporary layer
-        pointsByID = {p.getID(): p for p in self.points}
-        # Loop over the points of the temporary layer
-        for point in self.points:
-            # Neighbours of the point for each variable (search area, barrier layers)
-            neighbours, surroundingDict = findNeighbours(point, self.temporaryLayer, varsList,
-                                                         pointsByID, self.barrierListLayers)
-            # Trend vectors towards the neighbours for which the expression is True
-            result = computePointTrend(point, neighbours, surroundingDict, self.theExpressionObject)
-            count = result.GetUsedNeighbor()
-            direction = result.GetAzimuth()
-            distance = result.GetResultantModule() # Norm of the resultant vector (sum of the vectors)
-
-            # Fill resulys information at each location
-            pf = self.temporaryLayer.getFeature(point.getID())
-            if not pf.isValid():  # The feature of this point was deleted from the temporary layer
-                pbCount += 1
-                progress.setValue(pbCount)
+    # Called in the main thread at the end of the background computation: write the results
+    def ComputeMSTAFinished(self, _task, _ok):
+        self.computeTask = None
+        self.menuBar().setEnabled(True)
+        if not _ok:
+            if _task.error is not None:
+                QMessageBox.critical(self, "Computation", f"The computation failed:\n{_task.error}")
+                self.updateLogViewPort(999, f"Computation failed: {_task.error}")
+            else:
+                self.updateLogViewPort(999, "Computation cancelled. The temporary layer was not modified.")
+            return
+        layer = self.temporaryLayer
+        fields = layer.fields()
+        idx = {name: fields.indexOf(name) for name in ("Angle", "Module", "Trends", "Scores", "Neigh", "Comments")}
+        changes = dict()
+        existing = {f.id() for f in layer.getFeatures(QgsFeatureRequest().setNoAttributes())}
+        for pid, result in _task.results.items():
+            if pid not in existing:  # The feature of this point was deleted from the temporary layer
                 continue
-            pf["Angle"] = float(direction)
-            pf["Module"] = float(distance)
-            pf["Trends"] = result.GetTrendText()   # Best trend case: largest module, then most neighbors
-            pf["Scores"] = result.GetTrendScores() # Module and number of neighbors for each trend case
-            pf["Neigh"] = count
-            pf["Comments"] = "Neighbor used : {}".format(count)
-            self.temporaryLayer.updateFeature(pf)
-            # Update the progress bar
-            pbCount += 1
-            progress.setValue(pbCount)
-            if progress.wasCanceled():
-                break
-
-        progress.close()
-        #outf.close()
-        self.temporaryLayer.commitChanges()
+            count = result.GetUsedNeighbor()
+            changes[pid] = {idx["Angle"]: float(result.GetAzimuth()),
+                            idx["Module"]: float(result.GetResultantModule()),
+                            idx["Trends"]: result.GetTrendText(),     # Best trend case: largest module, then most neighbors
+                            idx["Scores"]: result.GetTrendScores(),   # Module and number of neighbors for each trend case
+                            idx["Neigh"]: count,
+                            idx["Comments"]: f"Neighbor used : {count}"}
+        layer.dataProvider().changeAttributeValues(changes)
+        layer.triggerRepaint()
         self.updateLogViewPort(999, "Computation ended.\nResults are in the temporary layer attributs table")
+        self.computeFinished.emit()
         return
