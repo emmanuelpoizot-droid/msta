@@ -52,7 +52,8 @@ def _newField(name, typeName):
     Since QGIS 3.38 QgsField takes a QMetaType.Type; QVariant.Type no longer exists with Qt6.
     """
     if Qgis.QGIS_VERSION_INT >= 33800:
-        return QgsField(name, getattr(QMetaType.Type, typeName))
+        # QMetaType has no "String" type: a string is QMetaType.Type.QString
+        return QgsField(name, getattr(QMetaType.Type, "QString" if typeName == "String" else typeName))
     return QgsField(name, getattr(QVariant, typeName))
 
 # Change apply 19/11/2019 to work around a problem with resources not manage by uic
