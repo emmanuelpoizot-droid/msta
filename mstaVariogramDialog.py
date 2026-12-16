@@ -27,8 +27,8 @@ All directions are geographic azimuths (0 = North, clockwise).
 import os
 
 import numpy as np
-from PyQt5.QtCore import Qt, pyqtSlot
-from PyQt5.QtWidgets import (QDialog, QHBoxLayout, QVBoxLayout, QFormLayout, QGroupBox,
+from qgis.PyQt.QtCore import Qt, pyqtSlot
+from qgis.PyQt.QtWidgets import (QDialog, QHBoxLayout, QVBoxLayout, QFormLayout, QGroupBox,
                              QComboBox, QDoubleSpinBox, QSpinBox, QCheckBox, QPushButton,
                              QLabel, QTabWidget, QWidget, QScrollArea, QFileDialog,
                              QMessageBox, QSizePolicy)
@@ -61,7 +61,7 @@ class mstaVariogramDlg(QDialog):
                  _workingDir=None, parent=None):
         super(mstaVariogramDlg, self).__init__(parent)
         self.setWindowTitle("MSTA - Variographic analysis")
-        self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint)
         self.resize(1200, 760)
         self.points = _points
         self.applyCallback = _applyCallback
@@ -208,7 +208,7 @@ class mstaVariogramDlg(QDialog):
                            ("map", "Variogram map")):
             fig = Figure(figsize=(7, 5), tight_layout=True)
             canvas = FigureCanvas(fig)
-            canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
             self.figures[key] = fig
             self.canvases[key] = canvas
             self.tabs.addTab(canvas, title)
@@ -437,7 +437,7 @@ class mstaVariogramDlg(QDialog):
         if self.model.is_pure_nugget():
             if QMessageBox.question(self, "Search ellipse",
                                     "The model is a pure nugget effect: its range has no meaning.\n"
-                                    "Apply it anyway ?") != QMessageBox.Yes:
+                                    "Apply it anyway ?") != QMessageBox.StandardButton.Yes:
                 return
         name = self.variableCombo.currentText()
         if self.applyCallback(name, p[0], p[1], p[2]):

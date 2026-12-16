@@ -22,8 +22,8 @@
  ***************************************************************************/
 """
 import numpy as np
-from PyQt5 import QtCore, QtGui, QtWidgets
-from PyQt5.QtWidgets import  (QRadioButton,
+from qgis.PyQt import QtCore, QtGui, QtWidgets
+from qgis.PyQt.QtWidgets import  (QRadioButton,
                               QMessageBox,
                               QDialog,
                               QInputDialog,
@@ -37,7 +37,7 @@ from PyQt5.QtWidgets import  (QRadioButton,
                               QHBoxLayout,
                               QTableWidget,
                               QTableWidgetItem)
-from PyQt5.QtCore import QObject, pyqtSlot, Qt
+from qgis.PyQt.QtCore import QObject, pyqtSlot, Qt
 import itertools as it
 from functools import partial
 from qgis.gui import QgsMapLayerComboBox,QgsMapCanvas
@@ -113,7 +113,7 @@ class setGSTAVariablesDlg(QDialog, setGSTAVarDlg):
         if self.isVariableSet(item):
             msg = "Variable {} is already used for {} parameter.\nDo you want to erase previous definition.".format(
                 item, self.getVariableDefinitionAliasIndex(item))
-            if QMessageBox.question(self, "GSTA Variables", msg) == QMessageBox.Yes:
+            if QMessageBox.question(self, "GSTA Variables", msg) == QMessageBox.StandardButton.Yes:
                 varIndex = self.getVariableDefinitionAliasIndex(item)
                 del self.variablesDefinition[varIndex]
 
@@ -121,7 +121,7 @@ class setGSTAVariablesDlg(QDialog, setGSTAVarDlg):
 
         # Launch the dialog box of variable options definition
         variableDlg = setMSTAVariableOptionDlg(item)
-        result = variableDlg.exec_()
+        result = variableDlg.exec()
         if not result:
             msg = "Mean variable not set."
             QMessageBox.information(self, "GSTA Variables", msg)
@@ -142,13 +142,13 @@ class setGSTAVariablesDlg(QDialog, setGSTAVarDlg):
         if self.isVariableSet(item):
             msg = "Variable {} is already used for {} parameter.\nDo you want to erase previous definition.".format(
                 item, self.getVariableDefinitionAliasIndex(item))
-            if QMessageBox.question(self, "GSTA Variables", msg) == QMessageBox.Yes:
+            if QMessageBox.question(self, "GSTA Variables", msg) == QMessageBox.StandardButton.Yes:
                 varIndex = self.getVariableDefinitionAliasIndex(item)
                 del self.variablesDefinition[varIndex]
 
         # Launch the dialog box of variable options definition
         variableDlg = setMSTAVariableOptionDlg(item)
-        result = variableDlg.exec_()
+        result = variableDlg.exec()
         if not result:
             msg = "Sorting variable not set."
             QMessageBox.information(self, "GSTA Variables", msg)
@@ -169,13 +169,13 @@ class setGSTAVariablesDlg(QDialog, setGSTAVarDlg):
         if self.isVariableSet(item):
             msg = "Variable {} is already used for {} parameter.\nDo you want to erase previous definition.".format(
                 item, self.getVariableDefinitionAliasIndex(item))
-            if QMessageBox.question(self, "GSTA Variables", msg) == QMessageBox.Yes:
+            if QMessageBox.question(self, "GSTA Variables", msg) == QMessageBox.StandardButton.Yes:
                 varIndex = self.getVariableDefinitionAliasIndex(item)
                 del self.variablesDefinition[varIndex]
 
         # Launch the dialog box of variable options definition
         variableDlg = setMSTAVariableOptionDlg(item)
-        result = variableDlg.exec_()
+        result = variableDlg.exec()
         if not result:
             msg = "Skewness variable not set."
             QMessageBox.information(self, "GSTA Variables", msg)
@@ -396,7 +396,7 @@ class setGSTATrendCasesDlg(QDialog, setGSTATrendDlg):
         return self.mainTrends
 
     ###############################################
-    #@pyqtSlot('const QString')
+    #@pyqtSlot(str)
     #def currentTextChanged(self, _text):
     #    self.linkOperand = _text
 
@@ -453,14 +453,14 @@ class setMSTAVariableOptionDlg(QDialog, setMSTAVariableDlg):
         else:
             QDialog.accept(self)
 
-    @pyqtSlot('const QString')
+    @pyqtSlot(str)
     def currentUnitChanged(self, _unit):
         if _unit in cfg.UNIT.values():
             self.unit = _unit
             self.variableUnitComboBox.setCurrentIndex(self.variableUnitComboBox.findText(_unit))
 
     # Update fields of the dialog in case variable name change
-    @pyqtSlot('const QString')
+    @pyqtSlot(str)
     def variableNameChange(self, _name):
         for v in self.variablesObjectsList:
             if v.getName() == _name:
@@ -576,7 +576,7 @@ class setMSTATrendCasesDlg(QDialog, setMSTATrendDlg):
     @pyqtSlot(bool)
     def ClearTrendListLabel(self):
         msg = 'Are you sure you want delete all trends ?'
-        if QMessageBox.information(self, "MSTA Variables", msg, QMessageBox.Yes | QMessageBox.No) == QMessageBox.No:
+        if QMessageBox.information(self, "MSTA Variables", msg, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) == QMessageBox.StandardButton.No:
             return
         self.trendCaseTextEdit.clear()
         #self.mainTrends = mstaComposedTrendCase()
@@ -591,7 +591,7 @@ class setMSTATrendCasesDlg(QDialog, setMSTATrendDlg):
         if not varA.isEqual(varB):
             if QMessageBox.warning(self, "Trend definition warning",
                                 "The two variables have different settings (distance or research angle or tolerance value or units:\n \
-                                {}\n{}\nDo you want to continue ?".format(varA.__str__(), varB.__str__()), QMessageBox.Yes|QMessageBox.No) == QMessageBox.No:
+                                {}\n{}\nDo you want to continue ?".format(varA.__str__(), varB.__str__()), QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No) == QMessageBox.StandardButton.No:
                 return
 
         # Create a simple trend case
@@ -659,23 +659,23 @@ class setMSTATrendCasesDlg(QDialog, setMSTATrendDlg):
         self.trendCaseTextEdit.setText(textCasesTrend)
         return
 
-    @pyqtSlot('const QString')
+    @pyqtSlot(str)
     def currentVariableATextChanged(self, _str):
         self.variableAName = _str
         self.variableBComboBox.setCurrentIndex(self.variableAComboBox.currentIndex())
         return
 
-    @pyqtSlot('const QString')
+    @pyqtSlot(str)
     def currentVariableBTextChanged(self, _str):
         self.variableBName = _str
         return
 
-    @pyqtSlot('const QString')
+    @pyqtSlot(str)
     def currentSignTextChanged(self, _str):
         self.signType = _str
         return
 
-    #@pyqtSlot('const QString')
+    #@pyqtSlot(str)
     #def currentLinkOperandChanged(self, _str):
     #    self.linkOperand = _str
     #    return
@@ -704,7 +704,7 @@ class setSelectedVariablesDlg(QDialog):
         self.varCheckBoxList = []
         self.buttonBox = QDialogButtonBox(self)
         self.windowLayout = QVBoxLayout()
-        self.buttonBox.setStandardButtons(QDialogButtonBox.Ok)
+        self.buttonBox.setStandardButtons(QDialogButtonBox.StandardButton.Ok)
 
         self.buttonBox.accepted.connect(self.accept)
         self.initUI()
@@ -767,7 +767,7 @@ class DeleteTrendCaseDlg(QDialog):
         self.delButton = QPushButton("Delete selected")
         self.gridLayout.addWidget(self.delButton, 1, 0)
         #self.closeButton = QPushButton("Close")
-        self.buttonBox = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttonBox = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.gridLayout.addWidget(self.buttonBox, 2, 0)
         self.setLayout(self.gridLayout)
         # Variale declaration
@@ -796,7 +796,7 @@ class DeleteTrendCaseDlg(QDialog):
         #if len(self.checkedTrendIDList) == 0:
         #    QMessageBox.information(self, "Delete trend case", "Not trend case selected.\nSelect at least one.")
         #   return
-        if QMessageBox.question(self, "Delete trend case", "Are you sure you want to delete trend case(s) ?") == QMessageBox.Yes:
+        if QMessageBox.question(self, "Delete trend case", "Are you sure you want to delete trend case(s) ?") == QMessageBox.StandardButton.Yes:
             self.RefreshTrendCaseDlg()
 
     @pyqtSlot(bool)
@@ -910,11 +910,11 @@ class SetMSTAExpressionDlg(QDialog):
         self.gridLayout.addLayout(self.buttonManageLayout, 2, 1)
         # Text of the expression build using trend cases and operands
         self.expressionTextEdit = QtWidgets.QTextEdit()
-        #self.expressionTextEdit.setAlignment(Qt.AlignCenter)
+        #self.expressionTextEdit.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.expressionTextEdit.setUndoRedoEnabled(True)
         self.gridLayout.addWidget(self.expressionTextEdit, 2, 0)
         # Bottom buttons "Cancel", "Ok"
-        self.buttonBox = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttonBox = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.gridLayout.addWidget(self.buttonBox, 3, 1)
         self.setLayout(self.gridLayout)
         # Connections
@@ -951,7 +951,7 @@ class SetMSTAExpressionDlg(QDialog):
 
     @pyqtSlot(bool)
     def ClearTexEdit(self):
-        if QMessageBox.question(self,"Clear the expression", "Are you sure you want to erase all the expression ?") == QMessageBox.Yes:
+        if QMessageBox.question(self,"Clear the expression", "Are you sure you want to erase all the expression ?") == QMessageBox.StandardButton.Yes:
             self.expressionTextEdit.clear()
             self.mstaExpressionTrendCase = mstaComposedTrendCase()
             self.mstaExpressionOperand = None
@@ -1028,7 +1028,7 @@ class SetMSTAExpressionDlg(QDialog):
             return
         # Dialog to choose an operand to put between the trend cases
         opDlg = SetMSTAOperandDlg()
-        if not opDlg.exec_():
+        if not opDlg.exec():
             return
         selectedOPValue = opDlg.GetSelectedOperandValue()
         strToAdd = "("
@@ -1151,7 +1151,7 @@ class SetMSTAOperandDlg(QDialog):
         self.operandLayout.addWidget(self.Xor)
         self.operandGroupBox.setLayout(self.operandLayout)
         self.gridLayout.addWidget(self.operandGroupBox, 1, 0, 1, -1)
-        self.buttonBox = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttonBox = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.gridLayout.addWidget(self.buttonBox, 2, 1)
         self.setLayout(self.gridLayout)
         self.buttonBox.accepted.connect(self.accept)
@@ -1192,7 +1192,7 @@ class SelectBarrierLayerDlg(QDialog):
                 self.layersLayout.addWidget(self.checkBoxLayerDict[vl.name()])
         self.layersGroupBox.setLayout(self.layersLayout)
         self.gridLayout.addWidget(self.layersGroupBox, 0, 0)
-        self.buttonBox = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttonBox = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.gridLayout.addWidget(self.buttonBox, 1, 0)
         self.setLayout(self.gridLayout)
         self.buttonBox.accepted.connect(self.accept)
@@ -1227,7 +1227,7 @@ class ViewDataBaseDlg(QDialog):
                 c += 1
             l += 1
         self.gridLayout.addWidget(self.tableWidget, 0, 0)
-        self.buttonBox = QDialogButtonBox(QDialogButtonBox.Ok)
+        self.buttonBox = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
         self.gridLayout.addWidget(self.buttonBox, 1, 0)
         self.setLayout(self.gridLayout)
         self.buttonBox.accepted.connect(self.accept)
@@ -1243,7 +1243,7 @@ class SelectVectorLayerDlg(QDialog):
         self.vectorLayersComboBox = QgsMapLayerComboBox()
         self.vectorLayersComboBox.setFilters(QgsMapLayerProxyModel.PointLayer)
         self.gridLayout.addWidget(self.vectorLayersComboBox, 0, 0)
-        self.buttonBox = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.buttonBox = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.gridLayout.addWidget(self.buttonBox, 1, 0)
         self.setLayout(self.gridLayout)
         self.buttonBox.accepted.connect(self.accept)

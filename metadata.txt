@@ -8,9 +8,10 @@
 
 [general]
 name=MSTA
-qgisMinimumVersion=3.0
+qgisMinimumVersion=3.16
+supportsQt6=True
 description=Multi-Sediment Trend Analysis
-version=0.2
+version=0.3
 author=Emmanuel Poizot
 email=emmanuel.poizot@lecnam.net
 
@@ -22,7 +23,8 @@ repository=https://github.com/emmanuelpoizot-droid/msta
 
 # Recommended items:
 
-changelog=0.2 Security scan fixes: explicit argument checks instead of assert, no build artefacts in the package.
+changelog=0.3 QGIS 4 (Qt6) compatibility: qgis.PyQt imports, fully scoped Qt enums, exec() instead of exec_(), QgsField types via QMetaType. Still works with QGIS 3.16+.
+    0.2 Security scan fixes: explicit argument checks instead of assert, no build artefacts in the package.
     0.1 First public release: GSTA and MSTA trend analysis, azimuth-based vector output, variographic analysis.
 
 # Tags are comma separated with spaces allowed
