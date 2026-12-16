@@ -21,9 +21,13 @@
  *                                                                         *
  ***************************************************************************/
 """
-from PyQt5.QtCore import QSettings, QTranslator, QCoreApplication, QFile
-from PyQt5.QtGui import QIcon
-from PyQt5.QtWidgets import QAction, QMessageBox
+from qgis.PyQt.QtCore import QSettings, QTranslator, QCoreApplication, QFile
+from qgis.PyQt.QtGui import QIcon
+from qgis.PyQt.QtWidgets import QMessageBox
+try:  # Qt6 (QGIS 4): QAction lives in QtGui
+    from qgis.PyQt.QtGui import QAction
+except ImportError:  # Qt5 (QGIS 3)
+    from qgis.PyQt.QtWidgets import QAction
 
 # Initialize Qt resources from file resources.py
 from . import resources  # noqa: F401  (registers the Qt resources)
@@ -209,7 +213,7 @@ class msta():
         self.dlg.raise_()
         self.dlg.activateWindow()
         # Run the dialog event loop
-        # result = self.dlg.exec_()
+        # result = self.dlg.exec()
         # See if OK was pressed
         #if result:
             # Do something useful here - delete the line containing pass and

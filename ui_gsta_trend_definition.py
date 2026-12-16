@@ -6,7 +6,7 @@
 #
 # WARNING! All changes made in this file will be lost!
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from qgis.PyQt import QtCore, QtGui, QtWidgets
 
 class Ui_setGSTATrendCaseDialog(object):
     def setupUi(self, setGSTATrendCaseDialog):
@@ -16,8 +16,8 @@ class Ui_setGSTATrendCaseDialog(object):
         setGSTATrendCaseDialog.setSizeGripEnabled(False)
         self.buttonBox = QtWidgets.QDialogButtonBox(setGSTATrendCaseDialog)
         self.buttonBox.setGeometry(QtCore.QRect(310, 420, 181, 32))
-        self.buttonBox.setOrientation(QtCore.Qt.Horizontal)
-        self.buttonBox.setStandardButtons(QtWidgets.QDialogButtonBox.Cancel|QtWidgets.QDialogButtonBox.Ok)
+        self.buttonBox.setOrientation(QtCore.Qt.Orientation.Horizontal)
+        self.buttonBox.setStandardButtons(QtWidgets.QDialogButtonBox.StandardButton.Cancel|QtWidgets.QDialogButtonBox.StandardButton.Ok)
         self.buttonBox.setObjectName("buttonBox")
         self.GSTAGroup = QtWidgets.QGroupBox(setGSTATrendCaseDialog)
         self.GSTAGroup.setEnabled(True)

@@ -6,14 +6,14 @@
 #
 # WARNING! All changes made in this file will be lost!
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from qgis.PyQt import QtCore, QtGui, QtWidgets
 
 class Ui_AboutDlg(object):
     def setupUi(self, AboutDlg):
         AboutDlg.setObjectName("AboutDlg")
         AboutDlg.resize(539, 273)
         icon = QtGui.QIcon()
-        icon.addPixmap(QtGui.QPixmap(":/plugins/msta/icon.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
+        icon.addPixmap(QtGui.QPixmap(":/plugins/msta/icon.png"), QtGui.QIcon.Mode.Normal, QtGui.QIcon.State.Off)
         AboutDlg.setWindowIcon(icon)
         AboutDlg.setModal(True)
         self.okButton = QtWidgets.QPushButton(AboutDlg)
@@ -38,7 +38,7 @@ class Ui_AboutDlg(object):
         self.label_4.setObjectName("label_4")
         self.splitter = QtWidgets.QSplitter(AboutDlg)
         self.splitter.setGeometry(QtCore.QRect(30, 10, 483, 76))
-        self.splitter.setOrientation(QtCore.Qt.Vertical)
+        self.splitter.setOrientation(QtCore.Qt.Orientation.Vertical)
         self.splitter.setObjectName("splitter")
         self.label = QtWidgets.QLabel(self.splitter)
         font = QtGui.QFont()
@@ -49,7 +49,7 @@ class Ui_AboutDlg(object):
         font = QtGui.QFont()
         font.setPointSize(24)
         self.label_2.setFont(font)
-        self.label_2.setAlignment(QtCore.Qt.AlignCenter)
+        self.label_2.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self.label_2.setObjectName("label_2")
 
         self.retranslateUi(AboutDlg)

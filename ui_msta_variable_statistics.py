@@ -7,7 +7,7 @@
 # WARNING! All changes made in this file will be lost!
 
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from qgis.PyQt import QtCore, QtGui, QtWidgets
 
 
 class Ui_mstaVariableStatisticsDialog(object):
@@ -16,8 +16,8 @@ class Ui_mstaVariableStatisticsDialog(object):
         mstaVariableStatisticsDialog.resize(400, 208)
         self.buttonBox = QtWidgets.QDialogButtonBox(mstaVariableStatisticsDialog)
         self.buttonBox.setGeometry(QtCore.QRect(290, 20, 81, 241))
-        self.buttonBox.setOrientation(QtCore.Qt.Vertical)
-        self.buttonBox.setStandardButtons(QtWidgets.QDialogButtonBox.Close)
+        self.buttonBox.setOrientation(QtCore.Qt.Orientation.Vertical)
+        self.buttonBox.setStandardButtons(QtWidgets.QDialogButtonBox.StandardButton.Close)
         self.buttonBox.setObjectName("buttonBox")
         self.variableListComboBox = QtWidgets.QComboBox(mstaVariableStatisticsDialog)
         self.variableListComboBox.setGeometry(QtCore.QRect(20, 30, 161, 25))

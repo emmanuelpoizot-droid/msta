@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 
 from .ui_msta_text_file_analysis import Ui_msta_text_file_analysis
-from PyQt5 import QtGui, QtWidgets
+from qgis.PyQt import QtGui, QtWidgets
 
 YCOORDTEXT = ["y", "lat", "latitude", "coordx", "xx", "xcoord"]
 XCOORDTEXT = ["x", "lon", "long", "longitude", "coordy", "yy", "ycoord"]

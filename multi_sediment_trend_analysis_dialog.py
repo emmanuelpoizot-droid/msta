@@ -26,10 +26,10 @@ import os
 import copy
 import numpy as np
 
-from PyQt5 import uic, QtWidgets, QtGui, QtCore
-from PyQt5.QtWidgets import *
-from PyQt5.QtGui import *
-from PyQt5.QtCore import *
+from qgis.PyQt import uic, QtWidgets, QtGui, QtCore
+from qgis.PyQt.QtWidgets import *
+from qgis.PyQt.QtGui import *
+from qgis.PyQt.QtCore import *
 
 from qgis import core, gui, utils
 from qgis.core import *
@@ -44,6 +44,16 @@ from .mstaCoreClass import mstaVariable as mv
 from .mstaCoreClass import mstaTrendCase, mstaComposedTrendCase, mstaOperand, mstaResults
 from .mstaUtilsClass import *
 from . import config as cfg
+
+
+def _newField(name, typeName):
+    """Create a QgsField of type 'Int', 'Double' or 'String' on QGIS 3 (Qt5) and QGIS 4 (Qt6).
+
+    Since QGIS 3.38 QgsField takes a QMetaType.Type; QVariant.Type no longer exists with Qt6.
+    """
+    if Qgis.QGIS_VERSION_INT >= 33800:
+        return QgsField(name, getattr(QMetaType.Type, typeName))
+    return QgsField(name, getattr(QVariant, typeName))
 
 # Change apply 19/11/2019 to work around a problem with resources not manage by uic
 Ui_MainWindow, _ = uic.loadUiType(os.path.join(os.path.dirname(__file__), 'ui_multi_sediment_trend_analysis_dialog_base.ui'))
@@ -120,8 +130,9 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.setCentralWidget(self.textwidget)
         self.textwidget.setEnabled(True)
         self.textwidget.setTextColor(QColor("black"))
-        fontWeight = self.textwidget.currentFont().weight()
-        self.textwidget.setTabStopWidth(fontWeight)
+        # 50 px tab stops (the font weight value used before; it is 400 with Qt6).
+        # setTabStopWidth() no longer exists with Qt6.
+        self.textwidget.setTabStopDistance(50)
         self.temporaryLayer = ""
         self.barrierListLayers = list()
 
@@ -129,13 +140,13 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
     @pyqtSlot(bool)
     def DisplayAboutMSTA(self):
         dlg=aboutMSTA(self)
-        dlg.exec_()
+        dlg.exec()
         #QMessageBox.information(self, "Information", "MSTA plugin")
 
     ###############################################
     @pyqtSlot(bool)
     def SetWorkingDirectory(self):
-        newDir = QFileDialog.getExistingDirectory(self, "Select working directory...", self.workingDir, QFileDialog.ShowDirsOnly)
+        newDir = QFileDialog.getExistingDirectory(self, "Select working directory...", self.workingDir, QFileDialog.Option.ShowDirsOnly)
         if newDir:
             self.workingDir = newDir
 
@@ -150,7 +161,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                                                 self.workingDir,"Text file(s) (*.txt *.csv)")
         if os.path.isfile(fullPathFileName): 
             importDlg = pyMstaTextFileAnalysisDialog(fullPathFileName)
-            if importDlg.exec_() == QDialog.Rejected:
+            if importDlg.exec() == QDialog.DialogCode.Rejected:
                 QMessageBox.information(self, "Load data file", "No data imported.")
                 return
             if not importDlg.getDataVarCoordsList():
@@ -212,9 +223,9 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         # get reference system info
         theProj = QgsProjectionSelectionDialog(self)
         theProj.setCrs(QgsProject.instance().crs())
-        result = theProj.exec_()
+        result = theProj.exec()
         referenceSystem = None
-        if result == QDialog.Rejected:
+        if result == QDialog.DialogCode.Rejected:
             QMessageBox.information(self, "Reference system",
                                     "Layer reference system is set to the same of the project")
             referenceSystem = QgsProject.instance().crs().authid()
@@ -258,7 +269,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         # retreive the name of the variables (fields) from the layer
         varnames = list()
         for i in range(dataLayer.fields().count()):
-            if dataLayer.fields().at(i).type() in [QVariant.Int, QVariant.Double] :
+            if dataLayer.fields().at(i).isNumeric() :
                 varnames.append(dataLayer.fields().at(i).name())
 
         coordsset = np.zeros((dataLayer.featureCount(),2))
@@ -323,7 +334,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         # retreive the name of the variables (fields) from the layer
         varnames = list()
         for i in range(dataLayer.fields().count()):
-            if dataLayer.fields().at(i).type() in [QVariant.Int, QVariant.Double]:
+            if dataLayer.fields().at(i).isNumeric():
                 varnames.append(dataLayer.fields().at(i).name())
 
         coordsset = np.zeros((dataLayer.featureCount(),2))
@@ -381,12 +392,12 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         
         # create fields
         # TODO: define the list of fields to create to store the results
-        pr.addAttributes([QgsField("Trends", QVariant.String)])
-        pr.addAttributes([QgsField("Scores", QVariant.String)])
-        pr.addAttributes([QgsField("Angle", QVariant.Double)])
-        pr.addAttributes([QgsField("Module", QVariant.Double)])
-        pr.addAttributes([QgsField("Neigh", QVariant.Int)])
-        pr.addAttributes([QgsField("Comments", QVariant.String)])
+        pr.addAttributes([_newField("Trends", "String")])
+        pr.addAttributes([_newField("Scores", "String")])
+        pr.addAttributes([_newField("Angle", "Double")])
+        pr.addAttributes([_newField("Module", "Double")])
+        pr.addAttributes([_newField("Neigh", "Int")])
+        pr.addAttributes([_newField("Comments", "String")])
         vl.updateFields() # tell the vector layer to fetch changes from the provider
 
         # add features
@@ -454,7 +465,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             return
         if QMessageBox.question(self, "Close data set",
                                 "There is a data set loaded\nDo you want to close it ?",
-                                QMessageBox.Yes | QMessageBox.No) == QMessageBox.Yes:
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             # Cleaning of the variables used to manage the data set
             self.theVariablesObject = list()
             self.theTrendsList = list()
@@ -550,7 +561,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         if theVariableNumber == 3:
             if QMessageBox.question(self, "GSTA variable definition", "There are still 3 variables defined for GSTA.\n \
             A reason could be that GSTA variables rae present initialy on your data set.\nThen, you should accept to following proposal.\n \
-            Do you want to defined a set of GSTA variables ?", QMessageBox.Yes | QMessageBox.No) == QMessageBox.No:
+            Do you want to defined a set of GSTA variables ?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) == QMessageBox.StandardButton.No:
                 return
             else:
                 # Erase previous definition of GSTA variables
@@ -572,7 +583,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         dlg.setVariableAlias("Mean")
         while True:
             result = dlg.exec()
-            if result == QDialog.Accepted:
+            if result == QDialog.DialogCode.Accepted:
                 newVar = dlg.getVariableDefinition()
                 for i,v in enumerate(theVariablesList):
                     if v.getName() == newVar.getName():
@@ -582,9 +593,9 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                     if v.getName() == newVar.getName():
                         self.theVariablesObject[i] = newVar
                 break
-            elif result == QDialog.Rejected:
+            elif result == QDialog.DialogCode.Rejected:
                 if QMessageBox.question(self, "Mean variable", "No mean variable selected", \
-                                        QMessageBox.Abort|QMessageBox.Retry) == QMessageBox.Abort:
+                                        QMessageBox.StandardButton.Abort|QMessageBox.StandardButton.Retry) == QMessageBox.StandardButton.Abort:
                     return
 
         # Open dialog of variables settings for SORTING variable
@@ -602,9 +613,9 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                     if v.getName() == newVar.getName():
                         self.theVariablesObject[i] = newVar
                 break
-            elif result == QDialog.Rejected:
+            elif result == QDialog.DialogCode.Rejected:
                 if QMessageBox.question(self, "Sorting variable", "No sorting variable selected", \
-                                    QMessageBox.Abort | QMessageBox.Retry) == QMessageBox.Abort:
+                                    QMessageBox.StandardButton.Abort | QMessageBox.StandardButton.Retry) == QMessageBox.StandardButton.Abort:
                     return
 
         # Open dialog of variables settings for SKEWNESS variable
@@ -622,9 +633,9 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                     if v.getName() == newVar.getName():
                         self.theVariablesObject[i] = newVar
                 break
-            elif result == QDialog.Rejected:
+            elif result == QDialog.DialogCode.Rejected:
                 if QMessageBox.question(self, "Skewness variable", "No skewness variable selected", \
-                                    QMessageBox.Abort | QMessageBox.Retry) == QMessageBox.Abort:
+                                    QMessageBox.StandardButton.Abort | QMessageBox.StandardButton.Retry) == QMessageBox.StandardButton.Abort:
                     return
 
         if len(self.selectedVariableNames) >= 3: # At least, three variables must be selected
@@ -701,7 +712,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         names = [v.getName() for v in self.points[0].getVariables()]
         dlg = mstaVariogramDlg(self.points, names, self.SetSearchEllipseFromVariogram,
                                lambda text: self.updateLogViewPort(1, text), self.workingDir, self)
-        dlg.exec_()
+        dlg.exec()
 
     ###############################################
     # Called by the variographic analysis dialog to set the search ellipse of a variable
@@ -758,7 +769,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                             if var.getName() == variable:
                                 QMessageBox.information(self, "Delete variable", "variable {} is used in a trend case. Delete according trend case first before deleting {}".format(variable,variable))
                                 return
-                    if QMessageBox.question(self, "Variable", "Are you sure you want to delete variable {} ?".format(variable)) == QMessageBox.Yes:
+                    if QMessageBox.question(self, "Variable", "Are you sure you want to delete variable {} ?".format(variable)) == QMessageBox.StandardButton.Yes:
                         # Delete the variable name only from selected variable name list, variableObjectsList is not modified
                         # del self.selectedVariableNames[self.selectedVariableNames.index(variable)]
                         self.selectedVariableNames.remove(variable)
@@ -830,7 +841,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                     if dtc.getID() in self.theExpressionObject.getFlatTrendIDList(): # Check if one of the deleted trend case is present in the expression
                         if QMessageBox.question(self, "Delete trend",
                                                 "Trend case ({}) is present in global expression to apply.\n If you continue, global expression will be erased.\n Do you want to continue ?".format(dtc.__str__())) \
-                                == QMessageBox.Yes:
+                                == QMessageBox.StandardButton.Yes:
                             self.theExpressionObject = mstaComposedTrendCase()
                             self.theTrendsList = newTrendList
             else:
@@ -844,7 +855,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             QMessageBox.information(self, "Trend case", "No trend case(s) defined yet.")
             return
         dlg = SetMSTAExpressionDlg(self.theTrendsList, self.theExpressionObject)
-        result = dlg.exec_()
+        result = dlg.exec()
         if result:
             self.theExpressionObject = dlg.GetMSTAExpressionTrendCase()
 
@@ -872,7 +883,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
     @pyqtSlot(bool)
     def BarrierLayers(self):
         dlg = SelectBarrierLayerDlg(self.iface.mapCanvas(), self.barrierListLayers)
-        result = dlg.exec_()
+        result = dlg.exec()
         if result:
             self.barrierListLayers = dlg.GetBarrierLIst()
     ###############################################
@@ -882,7 +893,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             QMessageBox.information(self, "Data set", "Load a data set before.\nNothing to view.")
             return
         dlg = ViewDataBaseDlg(self.points)
-        result = dlg.exec_()
+        result = dlg.exec()
 
     ###############################################
     # 1 - construction the ellipse/circle for each variable -> DONE
@@ -911,7 +922,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
 
         # Definition of a progress bar to show computation progression
         progress = QProgressDialog("Computation in progress...", "Cancel", 0, len(self.points), self)
-        progress.setWindowFlags(QtCore.Qt.Dialog | QtCore.Qt.FramelessWindowHint | QtCore.Qt.CustomizeWindowHint)
+        progress.setWindowFlags(QtCore.Qt.WindowType.Dialog | QtCore.Qt.WindowType.FramelessWindowHint | QtCore.Qt.WindowType.CustomizeWindowHint)
         progress.setModal(True)
         progress.setMinimumDuration(0)
         # progress.setCancelButton(None)  # Remove the cancel button.

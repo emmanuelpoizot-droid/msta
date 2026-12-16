@@ -7,7 +7,7 @@
 # WARNING! All changes made in this file will be lost!
 
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from qgis.PyQt import QtCore, QtGui, QtWidgets
 
 
 class Ui_msta_text_file_analysis(object):
@@ -16,8 +16,8 @@ class Ui_msta_text_file_analysis(object):
         msta_text_file_analysis.resize(671, 552)
         self.buttonBox = QtWidgets.QDialogButtonBox(msta_text_file_analysis)
         self.buttonBox.setGeometry(QtCore.QRect(310, 520, 341, 32))
-        self.buttonBox.setOrientation(QtCore.Qt.Horizontal)
-        self.buttonBox.setStandardButtons(QtWidgets.QDialogButtonBox.Cancel|QtWidgets.QDialogButtonBox.Ok)
+        self.buttonBox.setOrientation(QtCore.Qt.Orientation.Horizontal)
+        self.buttonBox.setStandardButtons(QtWidgets.QDialogButtonBox.StandardButton.Cancel|QtWidgets.QDialogButtonBox.StandardButton.Ok)
         self.buttonBox.setObjectName("buttonBox")
         self.groupBox = QtWidgets.QGroupBox(msta_text_file_analysis)
         self.groupBox.setGeometry(QtCore.QRect(20, 20, 631, 101))
@@ -57,7 +57,7 @@ class Ui_msta_text_file_analysis(object):
         self.checkBoxHeader = QtWidgets.QCheckBox(self.layoutWidget)
         self.checkBoxHeader.setObjectName("checkBoxHeader")
         self.gridLayout.addWidget(self.checkBoxHeader, 0, 0, 1, 1)
-        spacerItem = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+        spacerItem = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
         self.gridLayout.addItem(spacerItem, 0, 1, 1, 1)
         self.label = QtWidgets.QLabel(self.layoutWidget)
         self.label.setObjectName("label")
@@ -68,7 +68,7 @@ class Ui_msta_text_file_analysis(object):
         self.label_2 = QtWidgets.QLabel(self.layoutWidget)
         self.label_2.setObjectName("label_2")
         self.gridLayout.addWidget(self.label_2, 0, 4, 1, 1)
-        spacerItem1 = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+        spacerItem1 = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
         self.gridLayout.addItem(spacerItem1, 0, 5, 1, 1)
         self.checkBoxCommaSeparator = QtWidgets.QCheckBox(self.layoutWidget)
         self.checkBoxCommaSeparator.setEnabled(False)
