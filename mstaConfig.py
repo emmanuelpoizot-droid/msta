@@ -24,7 +24,8 @@ is loaded on a data set which has the same variable names.
 import json
 import os
 
-from qgis.core import (QgsProject, QgsMarkerSymbol, QgsSvgMarkerSymbolLayer,
+from qgis.PyQt.QtCore import QVariant, QMetaType
+from qgis.core import (Qgis, QgsField, QgsProject, QgsMarkerSymbol, QgsSvgMarkerSymbolLayer,
                        QgsSingleSymbolRenderer, QgsProperty)
 
 from .mstaCoreClass import mstaTrendCase, mstaComposedTrendCase, mstaOperand
@@ -32,6 +33,18 @@ from . import config as cfg
 
 CONFIG_FORMAT = "MSTA configuration"
 CONFIG_VERSION = 1
+
+
+#############################################################################
+def newField(name, typeName):
+    """Create a QgsField of type 'Int', 'Double' or 'String' on QGIS 3 (Qt5) and QGIS 4 (Qt6).
+
+    Since QGIS 3.38 QgsField takes a QMetaType.Type; QVariant.Type no longer exists with Qt6.
+    """
+    if Qgis.QGIS_VERSION_INT >= 33800:
+        # QMetaType has no "String" type: a string is QMetaType.Type.QString
+        return QgsField(name, getattr(QMetaType.Type, "QString" if typeName == "String" else typeName))
+    return QgsField(name, getattr(QVariant, typeName))
 
 
 #############################################################################

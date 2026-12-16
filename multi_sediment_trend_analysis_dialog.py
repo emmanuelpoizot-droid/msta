@@ -61,15 +61,8 @@ def _isNull(_value):
     return bool(isNull()) if callable(isNull) else False
 
 
-def _newField(name, typeName):
-    """Create a QgsField of type 'Int', 'Double' or 'String' on QGIS 3 (Qt5) and QGIS 4 (Qt6).
-
-    Since QGIS 3.38 QgsField takes a QMetaType.Type; QVariant.Type no longer exists with Qt6.
-    """
-    if Qgis.QGIS_VERSION_INT >= 33800:
-        # QMetaType has no "String" type: a string is QMetaType.Type.QString
-        return QgsField(name, getattr(QMetaType.Type, "QString" if typeName == "String" else typeName))
-    return QgsField(name, getattr(QVariant, typeName))
+# Fields of the result layer (QgsField with QMetaType or QVariant according to the QGIS version)
+_newField = mstaConfig.newField
 
 # Change apply 19/11/2019 to work around a problem with resources not manage by uic
 Ui_MainWindow, _ = uic.loadUiType(os.path.join(os.path.dirname(__file__), 'ui_multi_sediment_trend_analysis_dialog_base.ui'))
@@ -121,37 +114,37 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.actionDelete.triggered.connect(self.ExpressionDelete)
         self.actionList.triggered.connect(self.ExpressionList)
         # Configuration (File menu) and export of the results (Run menu)
-        self.actionSaveConfig = QAction("Save configuration...", self)
-        self.actionSaveConfig.setToolTip("Save variables settings, trend cases, expression and barrier layers (JSON)")
-        self.actionLoadConfig = QAction("Load configuration...", self)
-        self.actionLoadConfig.setToolTip("Load a configuration on the current data set")
+        self.actionSaveConfig = QAction(self.tr("Save configuration..."), self)
+        self.actionSaveConfig.setToolTip(self.tr("Save variables settings, trend cases, expression and barrier layers (JSON)"))
+        self.actionLoadConfig = QAction(self.tr("Load configuration..."), self)
+        self.actionLoadConfig.setToolTip(self.tr("Load a configuration on the current data set"))
         self.menuFile.insertAction(self.actionCloseDataSet, self.actionSaveConfig)
         self.menuFile.insertAction(self.actionCloseDataSet, self.actionLoadConfig)
         self.menuFile.insertSeparator(self.actionCloseDataSet)
         self.actionSaveConfig.triggered.connect(self.SaveConfiguration)
         self.actionLoadConfig.triggered.connect(self.LoadConfiguration)
         # Distance weighting of the trend vectors and significance test (Run menu)
-        self.weightingMenu = QMenu("Distance weighting", self)
+        self.weightingMenu = QMenu(self.tr("Distance weighting"), self)
         self.weightingGroup = QActionGroup(self)
         self.weightingGroup.setExclusive(True)
         self.weightingActions = dict()
         for key in cfg.WEIGHTING:
-            action = QAction(cfg.WEIGHTING_LABEL[key], self)
+            action = QAction(self.tr(cfg.WEIGHTING_LABEL[key]), self)
             action.setCheckable(True)
             action.setData(key)
             action.setChecked(key == cfg.DEFAULT_WEIGHTING)
             self.weightingGroup.addAction(action)
             self.weightingMenu.addAction(action)
             self.weightingActions[key] = action
-        self.actionSignificance = QAction("Significance test...", self)
-        self.actionSignificance.setToolTip("Monte Carlo permutation test of the module at each point")
+        self.actionSignificance = QAction(self.tr("Significance test..."), self)
+        self.actionSignificance.setToolTip(self.tr("Monte Carlo permutation test of the module at each point"))
         self.actionSignificance.triggered.connect(self.SetSignificanceTest)
         self.computeMSTA.insertMenu(self.actionComputeMSTA, self.weightingMenu)
         self.computeMSTA.insertAction(self.actionComputeMSTA, self.actionSignificance)
         self.computeMSTA.insertSeparator(self.actionComputeMSTA)
         self.permutations = 0   # Number of permutations of the significance test (0: no test)
         self.randomSeed = None  # Seed of the permutations (None: a new one at each computation)
-        self.actionExportResults = QAction("Export results to GeoPackage...", self)
+        self.actionExportResults = QAction(self.tr("Export results to GeoPackage..."), self)
         self.computeMSTA.addSeparator()
         self.computeMSTA.addAction(self.actionExportResults)
         self.actionExportResults.triggered.connect(self.ExportResults)

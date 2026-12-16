@@ -1249,3 +1249,34 @@ def permutationTest(_points, _neighbourIDs, _expression, _observed, _permutation
         if _progress is not None:
             _progress((k + 1) / _permutations)
     return {pid: (1.0 + exceed[pid]) / (1.0 + _permutations) for pid in exceed}
+
+
+# Full computation: trend vector at each point, then the optional permutation test.
+#   _context: mstaSearchContext of the points; _variables: variables of the expression
+#   _progress(percent) and _isCanceled() are optional callbacks.
+# Return (results {point ID: mstaResults}, pValues {point ID: p-value}, empty if no test),
+# or None if cancelled.
+def runComputation(_points, _context, _expression, _variables, _weighting=cfg.DEFAULT_WEIGHTING,
+                   _permutations=0, _seed=None, _progress=None, _isCanceled=None):
+    n = len(_points)
+    # Share of the progress of the first step (the permutations take the rest)
+    share = 100.0 / (1 + _permutations) if _permutations > 0 else 100.0
+    results, neighbourIDs = dict(), dict()
+    for i, point in enumerate(_points):
+        if _isCanceled is not None and _isCanceled():
+            return None
+        neighbours, surroundingDict = findNeighbours(point, _context, _variables)
+        neighbourIDs[point.getID()] = [p.getID() for p in neighbours]
+        results[point.getID()] = computePointTrend(point, neighbours, surroundingDict, _expression, _weighting)
+        if _progress is not None:
+            _progress(share * (i + 1) / n)
+    pValues = dict()
+    if _permutations > 0:
+        observed = {pid: r.GetResultantModule() for pid, r in results.items()}
+        pValues = permutationTest(_points, neighbourIDs, _expression, observed, _permutations,
+                                  np.random.default_rng(_seed), _weighting,
+                                  None if _progress is None else (lambda f: _progress(share + (100.0 - share) * f)),
+                                  _isCanceled)
+        if pValues is None:
+            return None
+    return results, pValues

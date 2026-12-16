@@ -19,7 +19,7 @@ import numpy as np
 
 from qgis.core import QgsTask, QgsMessageLog, Qgis
 
-from .mstaCoreClass import findNeighbours, computePointTrend, permutationTest
+from .mstaCoreClass import runComputation
 from . import config as cfg
 
 
@@ -52,27 +52,11 @@ class mstaComputeTask(QgsTask):
 
     def run(self):
         try:
-            n = len(self.points)
-            # Share of the progress bar of the first step (the permutations take the rest)
-            share = 100.0 / (1 + self.permutations) if self.permutations > 0 else 100.0
-            neighbourIDs = dict()
-            for i, point in enumerate(self.points):
-                if self.isCanceled():
-                    return False
-                neighbours, surroundingDict = findNeighbours(point, self.context, self.variables)
-                neighbourIDs[point.getID()] = [p.getID() for p in neighbours]
-                self.results[point.getID()] = computePointTrend(point, neighbours, surroundingDict,
-                                                                self.expression, self.weighting)
-                self.setProgress(share * (i + 1) / n)
-            if self.permutations > 0:
-                observed = {pid: r.GetResultantModule() for pid, r in self.results.items()}
-                pValues = permutationTest(self.points, neighbourIDs, self.expression, observed,
-                                          self.permutations, np.random.default_rng(self.seed), self.weighting,
-                                          lambda f: self.setProgress(share + (100.0 - share) * f),
-                                          self.isCanceled)
-                if pValues is None:
-                    return False
-                self.pValues = pValues
+            out = runComputation(self.points, self.context, self.expression, self.variables, self.weighting,
+                                 self.permutations, self.seed, self.setProgress, self.isCanceled)
+            if out is None:  # cancelled
+                return False
+            self.results, self.pValues = out
             return True
         except Exception as e:  # reported in finished(), in the main thread
             self.error = e

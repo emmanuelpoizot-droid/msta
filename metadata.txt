@@ -11,11 +11,11 @@ name=MSTA
 qgisMinimumVersion=3.16
 supportsQt6=True
 description=Multi-Sediment Trend Analysis
-version=0.3
+version=0.4
 author=Emmanuel Poizot
 email=emmanuel.poizot@lecnam.net
 
-about=MSTA (Multi-Sediment Trend Analysis) detects sediment transport pathways from the spatial distribution of sediment parameters measured at sampling sites. It extends the classical Grain-Size Trend Analysis (GSTA, Gao and Collins) to any number of user-defined variables and trend cases: for each sample, trend vectors are computed towards its neighbours within a search area (optionally limited by barrier layers), then summed, giving the dominant transport direction (geographic azimuth) and its intensity. The plugin also provides descriptive statistics, data import from point layers or text/CSV files, and a variographic analysis tool (experimental and directional variograms, variogram map, model fitting and search ellipse). Requires numpy; the variogram tool also requires scipy and matplotlib (shipped with most QGIS installers).
+about=MSTA (Multi-Sediment Trend Analysis) detects sediment transport pathways from the spatial distribution of sediment parameters measured at sampling sites. It extends the classical Grain-Size Trend Analysis (GSTA, Gao and Collins) to any number of user-defined variables and trend cases: for each sample, trend vectors are computed towards its neighbours within a search area (optionally limited by barrier layers), then summed, giving the dominant transport direction (geographic azimuth) and its intensity. Optional distance weighting and Monte Carlo permutation test of the vectors. The plugin also provides descriptive statistics, data import from point layers or text/CSV files, and a variographic analysis tool (experimental and directional variograms, variogram map, model fitting and search ellipse), configurations saved in JSON and a Processing algorithm for the modeler and batch mode. Requires numpy; the variogram tool also requires scipy and matplotlib (shipped with most QGIS installers).
 
 tracker=https://github.com/emmanuelpoizot-droid/msta/issues
 repository=https://github.com/emmanuelpoizot-droid/msta
@@ -23,16 +23,17 @@ repository=https://github.com/emmanuelpoizot-droid/msta
 
 # Recommended items:
 
-changelog=0.3 QGIS 4 (Qt6) compatibility: qgis.PyQt imports, fully scoped Qt enums, exec() instead of exec_(), QgsField types via QMetaType. Still works with QGIS 3.16+.
+changelog=0.4 Trend cases use the +/- tolerance of the variables (equal when the intervals overlap). Missing values (NULL, empty cells) are ignored instead of read as 0. Optional distance weighting (1/D, 1/D², none) and Monte Carlo permutation test (PValue field). Computation in a background task, spatial indexes for neighbours and barriers (reprojected). Save/load a configuration (JSON), arrow style of the result layer, export to GeoPackage. Processing algorithm "Trend analysis from a configuration". French translation of the interface. Fixes: text fields with QGIS 3.38+/4, neighbours found by ID, arithmetic operators of the variables.
+    0.3 QGIS 4 (Qt6) compatibility: qgis.PyQt imports, fully scoped Qt enums, exec() instead of exec_(), QgsField types via QMetaType. Still works with QGIS 3.16+.
     0.2 Security scan fixes: explicit argument checks instead of assert, no build artefacts in the package.
     0.1 First public release: GSTA and MSTA trend analysis, azimuth-based vector output, variographic analysis.
 
 # Tags are comma separated with spaces allowed
-tags=python,sediment,trend analysis,sediment transport,grain size,GSTA,geostatistics,variogram,oceanography
+tags=python,processing,sediment,trend analysis,sediment transport,grain size,GSTA,geostatistics,variogram,oceanography
 
-homepage=http://www.geoceano.fr/MSTA
+homepage=https://github.com/emmanuelpoizot-droid/msta
 category=Vector
-hasProcessingProvider=no
+hasProcessingProvider=yes
 icon=icon.png
 # experimental flag
 experimental=False

@@ -16,7 +16,6 @@ Thumbs.db
 # QGIS / pb_tool build outputs
 *.zip
 zip_build/
-i18n/*.qm
 
 # Sphinx intermediates
 help/build/doctrees/
