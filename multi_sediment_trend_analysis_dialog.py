@@ -44,6 +44,7 @@ from .mstaCoreClass import mstaVariable as mv
 from .mstaCoreClass import mstaTrendCase, mstaComposedTrendCase, mstaOperand, mstaResults
 from .mstaCoreClass import getExpressionVariables, mstaSearchContext
 from .mstaComputeTask import mstaComputeTask
+from . import mstaConfig
 from .mstaUtilsClass import *
 from . import config as cfg
 
@@ -119,6 +120,22 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.actionBuild.triggered.connect(self.ExpressionBuild)
         self.actionDelete.triggered.connect(self.ExpressionDelete)
         self.actionList.triggered.connect(self.ExpressionList)
+        # Configuration (File menu) and export of the results (Run menu)
+        self.actionSaveConfig = QAction("Save configuration...", self)
+        self.actionSaveConfig.setToolTip("Save variables settings, trend cases, expression and barrier layers (JSON)")
+        self.actionLoadConfig = QAction("Load configuration...", self)
+        self.actionLoadConfig.setToolTip("Load a configuration on the current data set")
+        self.menuFile.insertAction(self.actionCloseDataSet, self.actionSaveConfig)
+        self.menuFile.insertAction(self.actionCloseDataSet, self.actionLoadConfig)
+        self.menuFile.insertSeparator(self.actionCloseDataSet)
+        self.actionSaveConfig.triggered.connect(self.SaveConfiguration)
+        self.actionLoadConfig.triggered.connect(self.LoadConfiguration)
+        self.actionExportResults = QAction("Export results to GeoPackage...", self)
+        self.computeMSTA.addSeparator()
+        self.computeMSTA.addAction(self.actionExportResults)
+        self.actionExportResults.triggered.connect(self.ExportResults)
+        self.actionSaveConfig.setEnabled(False)
+        self.actionLoadConfig.setEnabled(False)
 
         self.setGeometry(10, 10, 500, 400)
         self.setWindowTitle('Multi Sediment Trend Analysis')
@@ -286,6 +303,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.menuVariables.setEnabled(True)
         self.actionSetTrend.setEnabled(True)
         self.actionGetStatistics.setEnabled(True)
+        self.actionSaveConfig.setEnabled(True)
+        self.actionLoadConfig.setEnabled(True)
         # Save current directory in a variable
         self.workingDir = os.path.dirname(fullPathFileName)
         return
@@ -333,6 +352,115 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         return np.array(coords, dtype=float).reshape(len(coords), 2), dataset, varnames
 
     ###############################################
+    # Configuration: variables settings, trend cases, expression and barrier layers (JSON file)
+    def GetConfiguration(self):
+        return mstaConfig.configToDict(self.theVariablesObject, self.selectedVariableNames, self.theTrendsList,
+                                       self.theExpressionObject, self.barrierListLayers)
+
+    @pyqtSlot(bool)
+    def SaveConfiguration(self):
+        if not self.theVariablesObject:
+            QMessageBox.information(self, "Configuration", "No data set loaded.")
+            return
+        fileName, _ = QFileDialog.getSaveFileName(self, "Save configuration", self.workingDir,
+                                                  "MSTA configuration (*.json)")
+        if not fileName:
+            return
+        if not fileName.lower().endswith(".json"):
+            fileName += ".json"
+        try:
+            mstaConfig.saveConfig(fileName, self.GetConfiguration())
+        except (OSError, ValueError, TypeError) as e:
+            QMessageBox.critical(self, "Configuration", f"The configuration could not be saved:\n{e}")
+            return
+        self.workingDir = os.path.dirname(fileName)
+        self.updateLogViewPort(999, f"Configuration saved in {fileName}")
+
+    @pyqtSlot(bool)
+    def LoadConfiguration(self):
+        if not self.theVariablesObject:
+            QMessageBox.information(self, "Configuration", "Load a data set first.")
+            return
+        fileName, _ = QFileDialog.getOpenFileName(self, "Load configuration", self.workingDir,
+                                                  "MSTA configuration (*.json)")
+        if not fileName:
+            return
+        try:
+            messages = self.ApplyConfiguration(mstaConfig.readConfig(fileName))
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            QMessageBox.critical(self, "Configuration", f"The configuration could not be loaded:\n{e}")
+            return
+        self.workingDir = os.path.dirname(fileName)
+        self.updateLogViewPort(999, [f"Configuration loaded from {fileName}"] + messages)
+
+    # Apply a configuration dictionary to the current data set. Return a list of messages.
+    # Nothing is changed if the configuration does not fit the data set (ValueError).
+    def ApplyConfiguration(self, _config):
+        messages = list()
+        variables = {v.getName(): v for v in self.theVariablesObject}
+        unknown = [d["name"] for d in _config.get("variables", []) if d["name"] not in variables]
+        if unknown:
+            messages.append(f"Variables not in the data set, ignored: {', '.join(unknown)}")
+        # Trend cases and expression first: they raise ValueError if a variable is missing
+        trends = [mstaConfig.trendFromDict(d, variables) for d in _config.get("trends", [])]
+        expression = mstaConfig.trendFromDict(_config.get("expression", {"type": "composed"}), variables)
+        barriers, missing = mstaConfig.findBarrierLayers(_config.get("barriers", []))
+        if missing:
+            messages.append(f"Barrier layers not found in the project: {', '.join(missing)}")
+        # Then the variables settings (the values of the data set are never changed)
+        for d in _config.get("variables", []):
+            if d["name"] in variables:
+                mstaConfig.applyVariableDict(variables[d["name"]], d)
+        self.updatePointsDB(self.theVariablesObject, self.points)
+        self.selectedVariableNames = [n for n in _config.get("selected", []) if n in variables]
+        self.theTrendsList = trends
+        self.theExpressionObject = expression
+        self.barrierListLayers = barriers
+        self.actionSetGSTATrend.setEnabled(any(v.getAlias() in ("Mean", "Sorting", "Skewness")
+                                               for v in self.theVariablesObject))
+        self.computeMSTA.setEnabled(len(trends) > 0)
+        messages.append(f"{len(self.selectedVariableNames)} selected variable(s), {len(trends)} trend case(s), "
+                        f"expression: {expression.__str__() or 'none'}, {len(barriers)} barrier layer(s)")
+        return messages
+
+    ###############################################
+    # Export the result layer to a GeoPackage and add it to the project
+    @pyqtSlot(bool)
+    def ExportResults(self):
+        if not self.temporaryLayer:
+            QMessageBox.information(self, "Export", "No result layer yet.")
+            return
+        fileName, _ = QFileDialog.getSaveFileName(self, "Export results", self.workingDir, "GeoPackage (*.gpkg)")
+        if not fileName:
+            return
+        if not fileName.lower().endswith(".gpkg"):
+            fileName += ".gpkg"
+        layerName = self.temporaryLayer.name()
+        ok, error = self.WriteGeoPackage(self.temporaryLayer, fileName, layerName)
+        if not ok:
+            QMessageBox.critical(self, "Export", f"The results could not be exported:\n{error}")
+            return
+        exported = QgsVectorLayer(f"{fileName}|layername={layerName}", layerName, "ogr")
+        if exported.isValid():
+            exported.setRenderer(self.temporaryLayer.renderer().clone())
+            QgsProject.instance().addMapLayer(exported)
+        self.workingDir = os.path.dirname(fileName)
+        self.updateLogViewPort(999, f"Results exported to {fileName} (layer {layerName})")
+
+    # Write _layer to the GeoPackage _fileName (created, or a layer added/replaced). Return (ok, error message)
+    @staticmethod
+    def WriteGeoPackage(_layer, _fileName, _layerName):
+        options = QgsVectorFileWriter.SaveVectorOptions()
+        options.driverName = "GPKG"
+        options.layerName = _layerName
+        if os.path.exists(_fileName):
+            options.actionOnExistingFile = QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
+        result = QgsVectorFileWriter.writeAsVectorFormatV3(_layer, _fileName,
+                                                           QgsProject.instance().transformContext(), options)
+        error = result[0]
+        return error == QgsVectorFileWriter.WriterError.NoError, result[1]
+
+    ###############################################
     @pyqtSlot(bool)
     def ShapeLayerFileImport(self):
         # Get a point layer
@@ -368,6 +496,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.menuVariables.setEnabled(True)
         self.actionSetTrend.setEnabled(True)
         self.actionGetStatistics.setEnabled(True)
+        self.actionSaveConfig.setEnabled(True)
+        self.actionLoadConfig.setEnabled(True)
         return
 
     ###############################################
@@ -412,6 +542,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.menuVariables.setEnabled(True)
         self.actionSetTrend.setEnabled(True)
         self.actionGetStatistics.setEnabled(True)
+        self.actionSaveConfig.setEnabled(True)
+        self.actionLoadConfig.setEnabled(True)
         return
 
     ###############################################
@@ -443,6 +575,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         # update layer's extent when new features have been added
         # because change of extent in provider is not propagated to the layer
         vl.updateExtents()
+        # Arrows oriented along Angle, sized by Module (nothing drawn before the computation)
+        mstaConfig.applyArrowStyle(vl)
         # Add the temporary layer to the current project
         QgsProject.instance().addMapLayer(vl)
         return vl
@@ -514,7 +648,9 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             self.computeMSTA.setEnabled(False)
             self.actionClearSelect.setEnabled(False)
             self.actionGetStatistics.setEnabled(False)
-            self.actionGetStatistics.setEnabled(False)
+            self.actionSaveConfig.setEnabled(False)
+            self.actionLoadConfig.setEnabled(False)
+            self.theExpressionObject = mstaComposedTrendCase()
         else:
             return
 

@@ -24,6 +24,8 @@ from qgis.core import QgsProject, QgsApplication  # noqa: E402
 
 dialogModule = importlib.import_module(f"{_pkg}.multi_sediment_trend_analysis_dialog")
 core = importlib.import_module(f"{_pkg}.mstaCoreClass")
+cfg = importlib.import_module(f"{_pkg}.config")
+mstaConfig = importlib.import_module(f"{_pkg}.mstaConfig")
 
 
 class TestDialog(unittest.TestCase):
@@ -91,6 +93,85 @@ class TestDialog(unittest.TestCase):
         self.assertEqual(coords.shape, (2, 2))  # feature without geometry skipped
         self.assertEqual(data[0, 0], 1.5)
         self.assertTrue(math.isnan(data[1, 0]))  # NULL -> NaN, not 0
+
+    def load_points(self):
+        coords = [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0), (10.0, 10.0)]
+        values = [[1.0, 5.0], [2.0, 4.0], [2.0, 4.0], [3.0, 3.0]]
+        d = self.dialog
+        d.theVariablesObject, d.points = d.createPointDB(values, ["M", "S"], coords)
+        d.temporaryLayer = d.CreateTemporaryLayer(coords, "test", "EPSG:2154")
+        return d
+
+    def test_configuration_round_trip(self):
+        d = self.load_points()
+        M, S = d.theVariablesObject
+        M.setRange(0.25)
+        M.setSearch(12.0, 6.0, 30.0)
+        S.setAlias("Sorting")
+        d.updatePointsDB(d.theVariablesObject, d.points)
+        d.selectedVariableNames = ["M", "S"]
+        t1 = core.mstaTrendCase(M, 'inf')
+        t2 = core.mstaTrendCase(S, 'sup')
+        d.theTrendsList = [t1, t2]
+        op = core.mstaOperand(cfg.OPERAND['ou'], t1.getID(), t2.getID(), 0)
+        d.theExpressionObject = core.mstaComposedTrendCase([t1, t2], op)
+        saved = d.GetConfiguration()
+        expressionText = str(d.theExpressionObject)
+
+        # Reset, then load the configuration again (through a JSON file)
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            fileName = os.path.join(tmp, "config.json")
+            mstaConfig.saveConfig(fileName, saved)
+            loaded = mstaConfig.readConfig(fileName)
+        M.setRange(0.0)
+        M.setSearch(0.0, 0.0, 0.0)
+        S.setAlias("S")
+        d.theTrendsList, d.selectedVariableNames = [], []
+        d.theExpressionObject = core.mstaComposedTrendCase()
+        d.ApplyConfiguration(loaded)
+
+        self.assertEqual(json.dumps(d.GetConfiguration()["variables"]), json.dumps(saved["variables"]))
+        self.assertEqual(d.points[2].getVariableByName("M").getRange(), 0.25)  # applied to the points
+        self.assertEqual(d.points[2].getVariableByName("M").getValue(), 2.0)   # values unchanged
+        self.assertEqual(d.selectedVariableNames, ["M", "S"])
+        self.assertEqual(len(d.theTrendsList), 2)
+        self.assertEqual(str(d.theExpressionObject), expressionText)
+        self.assertTrue(d.computeMSTA.isEnabled())
+        # The expression works: (0,0) -> M larger at both neighbours
+        ok, names = d.theExpressionObject.compute(d.points[0], d.points[1], {})
+        self.assertTrue(ok)
+
+    def test_configuration_missing_variable(self):
+        d = self.load_points()
+        bad = {"format": mstaConfig.CONFIG_FORMAT, "version": 1, "variables": [],
+               "trends": [{"type": "simple", "id": 1, "left": "X", "right": "X", "comp": "inf"}]}
+        with self.assertRaises(ValueError):
+            d.ApplyConfiguration(bad)
+        self.assertEqual(d.theTrendsList, [])  # nothing changed
+
+    def test_export_geopackage(self):
+        import tempfile
+        d = self.load_points()
+        with tempfile.TemporaryDirectory() as tmp:
+            fileName = os.path.join(tmp, "results.gpkg")
+            ok, error = d.WriteGeoPackage(d.temporaryLayer, fileName, "results")
+            self.assertTrue(ok, error)
+            # a second export to the same file replaces the layer
+            ok, error = d.WriteGeoPackage(d.temporaryLayer, fileName, "results")
+            self.assertTrue(ok, error)
+            from qgis.core import QgsVectorLayer
+            vl = QgsVectorLayer(f"{fileName}|layername=results", "r", "ogr")
+            self.assertTrue(vl.isValid())
+            self.assertEqual(vl.featureCount(), 4)
+            self.assertIn("Angle", vl.fields().names())
+            del vl
+
+    def test_arrow_style(self):
+        d = self.load_points()
+        symbol = d.temporaryLayer.renderer().symbol()
+        self.assertTrue(symbol.symbolLayer(0).path().endswith("arrow04.svg"))
 
 
 if __name__ == "__main__":
