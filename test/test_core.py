@@ -16,6 +16,8 @@ _pkg = os.path.basename(_root)
 if os.path.dirname(_root) not in sys.path:
     sys.path.insert(0, os.path.dirname(_root))
 
+import math  # noqa: E402
+
 from qgis.core import QgsVectorLayer, QgsFeature, QgsGeometry, QgsPointXY  # noqa: E402
 
 core = importlib.import_module(f"{_pkg}.mstaCoreClass")
@@ -155,6 +157,92 @@ class TestNeighbourhood(unittest.TestCase):
         self.assertEqual([p.getID() for p in v.GetNeiborhoodPoints(vl, pts[1], pts)], [2])
         v.setSearch(20.0, 2.0, 90.0)
         self.assertEqual([p.getID() for p in v.GetNeiborhoodPoints(vl, pts[1], pts)], [3])
+
+
+def memoryLayer(coords, wkb="point"):
+    vl = QgsVectorLayer(f"{wkb}?crs=EPSG:2154", "t", "memory")
+    feats = []
+    for c in coords:
+        f = QgsFeature()
+        if wkb == "point":
+            f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(*c)))
+        else:
+            f.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(*xy) for xy in c]))
+        feats.append(f)
+    vl.dataProvider().addFeatures(feats)
+    vl.updateExtents()
+    return vl
+
+
+class TestPointTrend(unittest.TestCase):
+    """End to end computation at one point: neighbours, expression, resultant vector."""
+
+    def setUp(self):
+        self.M = variable("M", 0.0)
+        self.M.setSearch(30.0, 30.0, 0.0)
+
+    def run_case(self, samples, expression, barriers=()):
+        # samples: list of (x, y, M); the central point is the first one
+        vl = memoryLayer([(x, y) for x, y, _ in samples])
+        pts = {}
+        for (x, y, m), f in zip(samples, vl.getFeatures()):
+            pts[f.id()] = point(f.id(), x, y, M=m)
+        central = pts[min(pts)]
+        variables = core.getExpressionVariables(expression)
+        neighbours, surrounding = core.findNeighbours(central, vl, variables, pts, barriers)
+        return core.computePointTrend(central, neighbours, surrounding, expression)
+
+    def single(self, comp):
+        return core.mstaComposedTrendCase(core.mstaTrendCase(self.M, comp))
+
+    def test_one_vector_north(self):
+        # Only the northern neighbour has a larger value
+        r = self.run_case([(0, 0, 1.0), (0, 10, 2.0), (10, 0, 0.5)], self.single('inf'))
+        self.assertEqual(r.GetUsedNeighbor(), 1)
+        self.assertAlmostEqual(r.GetAzimuth(), 0.0)
+        self.assertAlmostEqual(r.GetResultantModule(), 0.1)
+
+    def test_resultant_and_distance_weighting(self):
+        # North at 10 m and East at 20 m: vectors weighted by 1/D
+        r = self.run_case([(0, 0, 1.0), (0, 10, 2.0), (20, 0, 2.0)], self.single('inf'))
+        self.assertEqual(r.GetUsedNeighbor(), 2)
+        self.assertAlmostEqual(r.GetAzimuth(), math.degrees(math.atan2(0.05, 0.1)))
+        self.assertAlmostEqual(r.GetResultantModule(), math.hypot(0.05, 0.1))
+
+    def test_azimuth_quadrants(self):
+        for (x, y), az in (((0, 10), 0.0), ((10, 0), 90.0), ((0, -10), 180.0), ((-10, 0), 270.0)):
+            r = self.run_case([(0, 0, 1.0), (x, y, 2.0)], self.single('inf'))
+            self.assertAlmostEqual(r.GetAzimuth(), az, msg=(x, y))
+
+    def test_no_vector(self):
+        r = self.run_case([(0, 0, 3.0), (0, 10, 2.0)], self.single('inf'))
+        self.assertEqual(r.GetUsedNeighbor(), 0)
+        self.assertEqual(r.GetResultantModule(), 0.0)
+        self.assertEqual(r.GetAzimuth(), 0.0)
+        self.assertEqual(r.GetTrendText(), "")
+
+    def test_search_radius(self):
+        # The point at 40 m is outside the 30 m search circle
+        r = self.run_case([(0, 0, 1.0), (0, 10, 2.0), (40, 0, 2.0)], self.single('inf'))
+        self.assertEqual(r.GetUsedNeighbor(), 1)
+
+    def test_barrier(self):
+        # A barrier line between the central point and the northern neighbour
+        barrier = memoryLayer([[(-5, 5), (5, 5)]], "linestring")
+        r = self.run_case([(0, 0, 1.0), (0, 10, 2.0), (10, 0, 2.0)], self.single('inf'), [barrier])
+        self.assertEqual(r.GetUsedNeighbor(), 1)
+        self.assertAlmostEqual(r.GetAzimuth(), 90.0)
+
+    def test_or_expression_best_trend(self):
+        t1 = core.mstaTrendCase(self.M, 'inf')
+        t2 = core.mstaTrendCase(self.M, 'sup')
+        op = core.mstaOperand(cfg.OPERAND['ou'], t1.getID(), t2.getID(), 0)
+        expr = core.mstaComposedTrendCase([t1, t2], op)
+        # Two larger neighbours to the North, one smaller to the East
+        r = self.run_case([(0, 0, 1.0), (0, 10, 2.0), (1, 10, 2.0), (10, 0, 0.5)], expr)
+        self.assertEqual(r.GetUsedNeighbor(), 3)
+        self.assertEqual(r.GetTrendText(), t1.getTrendName())
+        self.assertEqual(r.GetTrendCount(t2.getTrendName()), 1)
 
 
 if __name__ == "__main__":

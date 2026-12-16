@@ -23,7 +23,7 @@
 """
 
 from qgis.core import (QgsPoint, QgsVectorLayer, QgsEllipse,
-                       QgsGeometry,
+                       QgsGeometry, QgsLineString,
                        QgsFeatureRequest,
                        QgsProcessing,
                        QgsExpression)
@@ -990,6 +990,12 @@ class mstaResults():
         else:
             return 0.0
 
+    # Geographic azimuth of the resultant vector: 0 = North, 90 = East, clockwise, in [0, 360[ (0.0 if no vector)
+    def GetAzimuth(self):
+        if self.GetResultantModule() == 0.0:
+            return 0.0
+        return float(np.rad2deg(np.arctan2(self.GetEasting(), self.GetNorthing())) % 360.0)
+
     # Norm of the resultant vector, i.e. of the sum of the individual vectors (0.0 if no vector)
     def GetResultantModule(self):
         return float(np.hypot(self.GetEasting(), self.GetNorthing()))
@@ -1061,3 +1067,71 @@ class mstaResults():
     def GetTrendScores(self):
         return " ; ".join(f"{label}: M={self.GetTrendModule(label):.4g}, n={self.GetTrendCount(label)}"
                           for label in self.GetRankedTrends())
+
+#############################################################################
+## Trend computation at one point (used by the dialog and the tests)       ##
+#############################################################################
+# Return the list of the unique variables (by name) used by an expression
+def getExpressionVariables(_expression):
+    variables = list()
+    names = set()
+    for v in _expression.getVars():
+        if v.getName() not in names:
+            names.add(v.getName())
+            variables.append(v)
+    return variables
+
+
+# Return (neighbours, surroundingDict) for the central point _point:
+#   surroundingDict: {variable name: list of neighbour mstaPoints in the search area of the variable}
+#   neighbours: list of the unique neighbour mstaPoints of all the variables (compared by ID)
+# A neighbour is removed when the segment between it and the central point crosses a barrier layer.
+def findNeighbours(_point, _layer, _variables, _pointsByID, _barriers=()):
+    surroundingDict = dict()
+    neighbours = list()
+    neighbourIDs = set()
+    for v in _variables:
+        nbPoints = v.GetNeiborhoodPoints(_layer, _point, _pointsByID)
+        if len(nbPoints) == 0:
+            continue
+        removedIDs = set()
+        for barrier in _barriers:
+            request = QgsFeatureRequest().setFilterRect(_layer.extent())
+            barrierGeoms = [f.geometry() for f in barrier.getFeatures(request)]
+            for nbp in nbPoints:
+                line = QgsGeometry(QgsLineString([_point, nbp]))
+                if any(line.crosses(g) for g in barrierGeoms):
+                    removedIDs.add(nbp.getID())
+        surroundingDict[v.getName()] = [p for p in nbPoints if p.getID() not in removedIDs]
+        for p in surroundingDict[v.getName()]:
+            if p.getID() not in neighbourIDs:
+                neighbourIDs.add(p.getID())
+                neighbours.append(p)
+    return neighbours, surroundingDict
+
+
+# Compute the trend vectors from _point towards its _neighbours for which _expression is True.
+# Each vector is a unit vector towards the neighbour weighted by 1/D.
+# Return a mstaResults (GetAzimuth(), GetResultantModule(), GetTrendText()...)
+def computePointTrend(_point, _neighbours, _surroundingDict, _expression):
+    result = mstaResults(_point.getID())
+    count = 0
+    for nbp in _neighbours:
+        res, names = _expression.compute(_point, nbp, _surroundingDict)
+        if not res:
+            continue
+        D = float(np.sqrt(_point.distanceSquared(nbp)))
+        if D == 0.0:  # Sample at the same location: no direction, skipped
+            continue
+        # QgsPoint.azimuth() is measured clockwise from north:
+        # East component = sin(azimuth), North component = cos(azimuth)
+        azimuth = np.radians(_point.azimuth(nbp))
+        E = float(np.sin(azimuth) / D)
+        N = float(np.cos(azimuth) / D)
+        result.SetDistance(D)
+        result.SetEasting(E)
+        result.SetNorthing(N)
+        result.AddTrendNames(names, E, N)
+        count += 1
+    result.SetUsedNeighbor(count)
+    return result

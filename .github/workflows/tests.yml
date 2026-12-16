@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    name: QGIS ${{ matrix.qgis }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.40 and 3.44: Qt5 ; 4.4: Qt6
+        qgis: ["3.40", "3.44", "4.4"]
+    container:
+      image: qgis/qgis:${{ matrix.qgis }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      XDG_RUNTIME_DIR: /tmp/runtime-root
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: msta
+      - name: Python dependencies (numpy, scipy, matplotlib)
+        run: |
+          python3 -c "import numpy, scipy, matplotlib" || \
+            (apt-get update -qq && apt-get install -y -qq python3-numpy python3-scipy python3-matplotlib)
+      - name: QGIS version
+        run: python3 -c "from qgis.core import Qgis; print(Qgis.QGIS_VERSION)"
+      - name: Unit tests
+        run: python3 -m unittest discover -v -s msta/test -t .

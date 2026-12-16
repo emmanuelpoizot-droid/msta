@@ -1,44 +1,31 @@
 # coding=utf-8
-"""Resources test.
-
-.. note:: This program is free software; you can redistribute it and/or modify
-     it under the terms of the GNU General Public License as published by
-     the Free Software Foundation; either version 2 of the License, or
-     (at your option) any later version.
-
-"""
-
-__author__ = 'emmanuel.poizot@lecnam.net'
-__date__ = '2019-03-01'
-__copyright__ = 'Copyright 2019, Emmanuel Poizot'
-
+"""Plugin icon: from the compiled Qt resources, or from the icon file (same rule as initGui)."""
+import importlib
+import os
+import sys
 import unittest
 
-from qgis.PyQt.QtGui import QIcon
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_pkg = os.path.basename(_root)
+if os.path.dirname(_root) not in sys.path:
+    sys.path.insert(0, os.path.dirname(_root))
+
+utilities = importlib.import_module(f"{_pkg}.test.utilities")
+QGIS_APP, CANVAS, IFACE, PARENT = utilities.get_qgis_app()
+
+from qgis.PyQt.QtCore import QFile  # noqa: E402
+from qgis.PyQt.QtGui import QIcon  # noqa: E402
 
 
+class TestResources(unittest.TestCase):
 
-class mstaDialogTest(unittest.TestCase):
-    """Test rerources work."""
-
-    def setUp(self):
-        """Runs before each test."""
-        pass
-
-    def tearDown(self):
-        """Runs after each test."""
-        pass
-
-    def test_icon_png(self):
-        """Test we can click OK."""
+    def test_icon(self):
+        importlib.import_module(f"{_pkg}.resources")  # registers the Qt resources
         path = ':/plugins/msta/icon.png'
-        icon = QIcon(path)
-        self.assertFalse(icon.isNull())
+        if not QFile.exists(path):
+            path = os.path.join(_root, 'icon.png')
+        self.assertFalse(QIcon(path).isNull())
+
 
 if __name__ == "__main__":
-    suite = unittest.makeSuite(mstaResourcesTest)
-    runner = unittest.TextTestRunner(verbosity=2)
-    runner.run(suite)
-
-
-
+    unittest.main()

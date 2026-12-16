@@ -42,6 +42,7 @@ from .pyMstaTextFileAnalysisDialog import pyMstaTextFileAnalysisDialog
 from .mstaCoreClass import mstaPoint as mp
 from .mstaCoreClass import mstaVariable as mv
 from .mstaCoreClass import mstaTrendCase, mstaComposedTrendCase, mstaOperand, mstaResults
+from .mstaCoreClass import getExpressionVariables, findNeighbours, computePointTrend
 from .mstaUtilsClass import *
 from . import config as cfg
 
@@ -971,14 +972,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             return
 
         # Get list of the unique variables used
-        totalVarsList = self.theExpressionObject.getVars() # All variables in flatten list, but with multiple
-        varsListName = [totalVarsList[0].getName()] # The first name
-        varsList = [totalVarsList[0]]               # and the first variable object
-        for v in totalVarsList:
-            if not v.getName() in varsListName: # If the current variable name not in the list
-                varsListName.append(v.getName())
-                varsList.append(v)      # Add the variable to the result list
-        del totalVarsList, varsListName # No more use of temporary lists
+        varsList = getExpressionVariables(self.theExpressionObject)
 
         # Definition of a progress bar to show computation progression
         progress = QProgressDialog("Computation in progress...", "Cancel", 0, len(self.points), self)
@@ -994,73 +988,14 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         pointsByID = {p.getID(): p for p in self.points}
         # Loop over the points of the temporary layer
         for point in self.points:
-            # Initialise a list which will content IDs of surrouding points for all the used variables
-            surroundingPointList = list()
-            surroundingPointIDs = set()
-            # Dictionary {variable name: surrounding points}, reset for each central point
-            surroundingWorkingDict = dict()
-            # Loop over variable to get neighbor points for each variable according the search parameter
-            for v in varsList:
-                nbPoints = v.GetNeiborhoodPoints(self.temporaryLayer, point, pointsByID)
-                # Continue if no neiboring points
-                if len(nbPoints) == 0:
-                    continue
-                pointsToRemoved = list()
-                # eventually deselect points which cross barrier layer(s)
-                for barrier in self.barrierListLayers:
-                    # Select in the bounding box of the self.temporaryLayer to restrict the list of features to look at
-                    barrier.selectByRect(self.temporaryLayer.extent())
-                    for nbp in nbPoints:
-                        line = QgsFeature()
-                        line.setGeometry(QgsLineString([point, nbp]))
-                        for f in barrier.selectedFeatures():
-                            if line.geometry().crosses(f.geometry()):
-                                pointsToRemoved.append(nbp.getID())
-                    barrier.removeSelection()
-                # store the surrounding points in a dictionnary for each variables (keys are variable names)
-                if len(pointsToRemoved) != 0:
-                    surroundingWorkingDict[v.getName()] = [rp for rp in nbPoints if not rp.getID() in pointsToRemoved]
-                else:
-                    surroundingWorkingDict[v.getName()] = nbPoints
-                # store the surrounding points in a dictionnary for each variables (keys are variable names)
-                #surroundingWorkingDict[v.getName()] = surroundPoints
-                # Update the list of surrounding points of all used variables to get list of unique points
-                # (compared by ID: two samples at the same location are distinct points)
-                for pts in surroundingWorkingDict[v.getName()]:
-                    if not pts.getID() in surroundingPointIDs:
-                        surroundingPointIDs.add(pts.getID())
-                        surroundingPointList.append(pts)
-            # Once neighbour points are store for each variable, construct a list with IDs of all surrounding points
-            # to the current central point.
-            count = 0
-            result = mstaResults(point.getID())
-            # Loops over the list of total neighbor's points
-            for nbp in surroundingPointList:
-                # Main function into which computation is made
-                res, names = self.theExpressionObject.compute(point, nbp, surroundingWorkingDict)
-                if res:
-                    # Expression is True between central point and neighbor -> save vector components
-                    # it just add the new value to a list
-                    D = np.sqrt(point.distanceSquared(nbp))
-                    if D == 0.0:  # Sample at the same location: no direction, skipped
-                        continue
-                    # QgsPoint.azimuth() is measured clockwise from north:
-                    # East component = sin(azimuth), North component = cos(azimuth)
-                    azimuth = np.radians(point.azimuth(nbp))
-                    E = np.sin(azimuth) * (1.0 / D)
-                    N = np.cos(azimuth) * (1.0 / D)
-                    result.SetDistance(D)
-                    result.SetEasting(E)
-                    result.SetNorthing(N)
-                    result.AddTrendNames(names, E, N)
-                    count += 1
-            direction = 0.0
+            # Neighbours of the point for each variable (search area, barrier layers)
+            neighbours, surroundingDict = findNeighbours(point, self.temporaryLayer, varsList,
+                                                         pointsByID, self.barrierListLayers)
+            # Trend vectors towards the neighbours for which the expression is True
+            result = computePointTrend(point, neighbours, surroundingDict, self.theExpressionObject)
+            count = result.GetUsedNeighbor()
+            direction = result.GetAzimuth()
             distance = result.GetResultantModule() # Norm of the resultant vector (sum of the vectors)
-            if distance != 0:
-                N = result.GetNorthing() # Get sum of northing values
-                E = result.GetEasting()  # get sum of easting values
-                # Geographic azimuth of the resultant vector: 0 = North, 90 = East, clockwise, in [0, 360[
-                direction = np.rad2deg(np.arctan2(E, N)) % 360.0
 
             # Fill resulys information at each location
             pf = self.temporaryLayer.getFeature(point.getID())
