@@ -24,6 +24,8 @@
 
 from qgis.core import (QgsPoint, QgsVectorLayer, QgsEllipse,
                        QgsGeometry, QgsLineString,
+                       QgsSpatialIndex, QgsRectangle,
+                       QgsCoordinateTransform, QgsProject, Qgis,
                        QgsFeatureRequest,
                        QgsProcessing,
                        QgsExpression)
@@ -31,6 +33,10 @@ import numpy as np
 import itertools as it
 
 from . import config as cfg
+
+# QgsFeatureRequest flag (Qgis.FeatureRequestFlag since QGIS 3.36, removed from QgsFeatureRequest in QGIS 4)
+_EXACT_INTERSECT = (Qgis.FeatureRequestFlag.ExactIntersect if hasattr(Qgis, "FeatureRequestFlag")
+                    else QgsFeatureRequest.ExactIntersect)
 
 #############################################################################
 ## class RANGE: manage variables range                                     ##
@@ -367,16 +373,18 @@ class mstaVariable():
     def GetNeiborhoodPoints(self, temporaryLayer, centralPoint, pointsDB):
         if not (isinstance(centralPoint, mstaPoint)):
             raise TypeError('Invalid argument: isinstance(centralPoint, mstaPoint)')
-        if not (isinstance(temporaryLayer, QgsVectorLayer)):
-            raise TypeError('Invalid argument: isinstance(temporaryLayer, QgsVectorLayer)')
+        if not (isinstance(temporaryLayer, (QgsVectorLayer, mstaSearchContext))):
+            raise TypeError('Invalid argument: isinstance(temporaryLayer, (QgsVectorLayer, mstaSearchContext))')
         retValue = list()
         # Construct an ellipse geometry or circle when semiMajor = semiMinor
         ellipse = QgsEllipse(centralPoint, self.getSearch().getMajor(), self.getSearch().getMinor(),self.getSearch().getDirection())
         if ellipse.area() == 0.0:   # If ellipse have 0 area
             return retValue             # return an empty list
+        if isinstance(temporaryLayer, mstaSearchContext):  # Spatial index (no layer access, thread safe)
+            return temporaryLayer.pointsInside(centralPoint, ellipse)
         # Select in the bounding box of the ellipse/circle geometry to restrict the list of points to look at
         request = QgsFeatureRequest()
-        request.setFilterRect(ellipse.boundingBox()).setFlags(QgsFeatureRequest.ExactIntersect)
+        request.setFilterRect(ellipse.boundingBox()).setFlags(_EXACT_INTERSECT)
         # pointsDB: dictionary {point ID: mstaPoint} (a list of mstaPoint is also accepted).
         # Points are found by their ID, not by their position in a list: feature IDs need not be 1..n
         if not isinstance(pointsDB, dict):
@@ -539,6 +547,9 @@ class mstaTrendCase():
         # taken into account (see mstaVariable.__eq__, __lt__ and __gt__)
         centralPointVariable = centralPoint.getVariableByName(self.getLeftVar().getName())
         neighborPointVariable = neighborPoint.getVariableByName(self.getRightVar().getName())
+        # Missing value (NaN) at one of the two points: no trend
+        if np.isnan(centralPointVariable.getValue()) or np.isnan(neighborPointVariable.getValue()):
+            return False, []
         if self.getComp() == cfg.COMP['sup']:
             test = centralPointVariable > neighborPointVariable
         elif self.getComp() == cfg.COMP['inf']:
@@ -1082,28 +1093,87 @@ def getExpressionVariables(_expression):
     return variables
 
 
+#############################################################################
+## class mstaSearchContext: spatial indexes of the points and barriers     ##
+#############################################################################
+# Built once before a computation (in the main thread). It only holds geometries and spatial
+# indexes, so the neighbour search can then run in a background task without reading any layer.
+#   _points: list of mstaPoint, _crs: CRS of the points, _barrierLayers: line/polygon layers
+class mstaSearchContext():
+    def __init__(self, _points, _crs=None, _barrierLayers=()):
+        self.pointsByID = {p.getID(): p for p in _points}
+        self.pointIndex = QgsSpatialIndex()
+        for p in _points:
+            self.pointIndex.addFeature(p.getID(), QgsRectangle(p.x(), p.y(), p.x(), p.y()))
+        # Barrier geometries, in the CRS of the points
+        self.barrierGeoms = dict()
+        self.barrierIndex = QgsSpatialIndex()
+        n = 0
+        for layer in _barrierLayers:
+            transform = None
+            if _crs is not None and _crs.isValid() and layer.crs().isValid() and layer.crs() != _crs:
+                transform = QgsCoordinateTransform(layer.crs(), _crs, QgsProject.instance())
+            for f in layer.getFeatures():
+                g = QgsGeometry(f.geometry())
+                if g.isNull() or g.isEmpty():
+                    continue
+                if transform is not None:
+                    g.transform(transform)
+                self.barrierGeoms[n] = g
+                self.barrierIndex.addFeature(n, g.boundingBox())
+                n += 1
+
+    def hasBarriers(self):
+        return len(self.barrierGeoms) > 0
+
+    # mstaPoints (other than _point) inside the QgsEllipse _ellipse
+    def pointsInside(self, _point, _ellipse):
+        area = QgsGeometry(_ellipse.toPolygon())
+        result = list()
+        for pid in sorted(self.pointIndex.intersects(_ellipse.boundingBox())):
+            p = self.pointsByID[pid]
+            if pid != _point.getID() and area.contains(QgsGeometry(QgsPoint(p.x(), p.y()))):
+                result.append(p)
+        return result
+
+    # True if the segment between the points _a and _b crosses a barrier
+    def crossesBarrier(self, _a, _b):
+        if not self.barrierGeoms:
+            return False
+        line = QgsGeometry(QgsLineString([QgsPoint(_a.x(), _a.y()), QgsPoint(_b.x(), _b.y())]))
+        for i in self.barrierIndex.intersects(line.boundingBox()):
+            if line.crosses(self.barrierGeoms[i]):
+                return True
+        return False
+
+
 # Return (neighbours, surroundingDict) for the central point _point:
 #   surroundingDict: {variable name: list of neighbour mstaPoints in the search area of the variable}
 #   neighbours: list of the unique neighbour mstaPoints of all the variables (compared by ID)
-# A neighbour is removed when the segment between it and the central point crosses a barrier layer.
-def findNeighbours(_point, _layer, _variables, _pointsByID, _barriers=()):
+# A neighbour is removed when the segment between it and the central point crosses a barrier.
+# _context: mstaSearchContext (recommended), or a point layer whose feature IDs are the point IDs;
+# with a layer, _barriers is a list of barrier layers (same CRS as the points).
+def findNeighbours(_point, _context, _variables, _pointsByID=None, _barriers=()):
+    if not isinstance(_context, mstaSearchContext):
+        layer = _context
+        _context = mstaSearchContext(list(_pointsByID.values()) if isinstance(_pointsByID, dict) else _pointsByID,
+                                     layer.crs(), _barriers)
     surroundingDict = dict()
     neighbours = list()
     neighbourIDs = set()
+    crossing = dict()  # cache: neighbour ID -> segment crosses a barrier
     for v in _variables:
-        nbPoints = v.GetNeiborhoodPoints(_layer, _point, _pointsByID)
+        nbPoints = v.GetNeiborhoodPoints(_context, _point, _context.pointsByID)
         if len(nbPoints) == 0:
             continue
-        removedIDs = set()
-        for barrier in _barriers:
-            request = QgsFeatureRequest().setFilterRect(_layer.extent())
-            barrierGeoms = [f.geometry() for f in barrier.getFeatures(request)]
-            for nbp in nbPoints:
-                line = QgsGeometry(QgsLineString([_point, nbp]))
-                if any(line.crosses(g) for g in barrierGeoms):
-                    removedIDs.add(nbp.getID())
-        surroundingDict[v.getName()] = [p for p in nbPoints if p.getID() not in removedIDs]
-        for p in surroundingDict[v.getName()]:
+        kept = list()
+        for p in nbPoints:
+            if p.getID() not in crossing:
+                crossing[p.getID()] = _context.crossesBarrier(_point, p)
+            if not crossing[p.getID()]:
+                kept.append(p)
+        surroundingDict[v.getName()] = kept
+        for p in kept:
             if p.getID() not in neighbourIDs:
                 neighbourIDs.add(p.getID())
                 neighbours.append(p)
