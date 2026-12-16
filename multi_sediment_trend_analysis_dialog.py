@@ -989,15 +989,18 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
 
         self.updateLogViewPort(999, "Start computation...")
         self.temporaryLayer.startEditing()
-        # Declaration of the dictionary which will containt variable name as key and surrounding point IDs
-        surroundingWorkingDict = dict()
+        # Points by ID: neighbours are found from the feature IDs of the temporary layer
+        pointsByID = {p.getID(): p for p in self.points}
         # Loop over the points of the temporary layer
         for point in self.points:
             # Initialise a list which will content IDs of surrouding points for all the used variables
             surroundingPointList = list()
+            surroundingPointIDs = set()
+            # Dictionary {variable name: surrounding points}, reset for each central point
+            surroundingWorkingDict = dict()
             # Loop over variable to get neighbor points for each variable according the search parameter
             for v in varsList:
-                nbPoints = v.GetNeiborhoodPoints(self.temporaryLayer, point, self.points)
+                nbPoints = v.GetNeiborhoodPoints(self.temporaryLayer, point, pointsByID)
                 # Continue if no neiboring points
                 if len(nbPoints) == 0:
                     continue
@@ -1021,8 +1024,10 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                 # store the surrounding points in a dictionnary for each variables (keys are variable names)
                 #surroundingWorkingDict[v.getName()] = surroundPoints
                 # Update the list of surrounding points of all used variables to get list of unique points
+                # (compared by ID: two samples at the same location are distinct points)
                 for pts in surroundingWorkingDict[v.getName()]:
-                    if not pts in surroundingPointList:
+                    if not pts.getID() in surroundingPointIDs:
+                        surroundingPointIDs.add(pts.getID())
                         surroundingPointList.append(pts)
             # Once neighbour points are store for each variable, construct a list with IDs of all surrounding points
             # to the current central point.
@@ -1036,6 +1041,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                     # Expression is True between central point and neighbor -> save vector components
                     # it just add the new value to a list
                     D = np.sqrt(point.distanceSquared(nbp))
+                    if D == 0.0:  # Sample at the same location: no direction, skipped
+                        continue
                     # QgsPoint.azimuth() is measured clockwise from north:
                     # East component = sin(azimuth), North component = cos(azimuth)
                     azimuth = np.radians(point.azimuth(nbp))
@@ -1056,6 +1063,10 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
 
             # Fill resulys information at each location
             pf = self.temporaryLayer.getFeature(point.getID())
+            if not pf.isValid():  # The feature of this point was deleted from the temporary layer
+                pbCount += 1
+                progress.setValue(pbCount)
+                continue
             pf["Angle"] = float(direction)
             pf["Module"] = float(distance)
             pf["Trends"] = result.GetTrendText()   # Best trend case: largest module, then most neighbors
