@@ -75,6 +75,23 @@ class TestDialog(unittest.TestCase):
         # From (10, 0): only (10, 10) is larger and within 12 m -> North
         self.assertAlmostEqual(feats[2]["Angle"], 0.0)
         self.assertAlmostEqual(feats[2]["Module"], 0.1)
+        # No significance test: PValue is NULL
+        self.assertFalse(feats[1]["PValue"])  # NULL (None with QGIS 4, null QVariant with QGIS 3)
+
+        # Same computation with 1/D2 and a permutation test
+        d.SetWeighting('1/D2')
+        d.permutations = 19
+        d.randomSeed = 7
+        d.ComputeMSTA()
+        start = time.time()
+        while d.computeTask is not None and time.time() - start < 30:
+            QgsApplication.processEvents()
+            time.sleep(0.01)
+        feats = {f.id(): f for f in d.temporaryLayer.getFeatures()}
+        self.assertAlmostEqual(feats[2]["Module"], 0.01)
+        for f in feats.values():
+            self.assertTrue(0.05 <= f["PValue"] <= 1.0)
+        self.assertIn("seed 7", d.textwidget.toPlainText())
 
     def test_read_layer_null_is_nan(self):
         from qgis.core import QgsVectorLayer, QgsFeature, QgsGeometry, QgsPointXY
@@ -115,7 +132,11 @@ class TestDialog(unittest.TestCase):
         d.theTrendsList = [t1, t2]
         op = core.mstaOperand(cfg.OPERAND['ou'], t1.getID(), t2.getID(), 0)
         d.theExpressionObject = core.mstaComposedTrendCase([t1, t2], op)
+        d.SetWeighting('1/D2')
+        d.permutations = 499
         saved = d.GetConfiguration()
+        d.SetWeighting('1/D')
+        d.permutations = 0
         expressionText = str(d.theExpressionObject)
 
         # Reset, then load the configuration again (through a JSON file)
@@ -133,6 +154,8 @@ class TestDialog(unittest.TestCase):
         d.ApplyConfiguration(loaded)
 
         self.assertEqual(json.dumps(d.GetConfiguration()["variables"]), json.dumps(saved["variables"]))
+        self.assertEqual(d.GetWeighting(), '1/D2')
+        self.assertEqual(d.permutations, 499)
         self.assertEqual(d.points[2].getVariableByName("M").getRange(), 0.25)  # applied to the points
         self.assertEqual(d.points[2].getVariableByName("M").getValue(), 2.0)   # values unchanged
         self.assertEqual(d.selectedVariableNames, ["M", "S"])

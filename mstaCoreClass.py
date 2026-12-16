@@ -1181,9 +1181,13 @@ def findNeighbours(_point, _context, _variables, _pointsByID=None, _barriers=())
 
 
 # Compute the trend vectors from _point towards its _neighbours for which _expression is True.
-# Each vector is a unit vector towards the neighbour weighted by 1/D.
+# Each vector is a unit vector towards the neighbour divided by D**p, p given by _weighting
+# (cfg.WEIGHTING: '1/D' -> p = 1 (default), '1/D2' -> p = 2, 'none' -> p = 0, unit vectors).
 # Return a mstaResults (GetAzimuth(), GetResultantModule(), GetTrendText()...)
-def computePointTrend(_point, _neighbours, _surroundingDict, _expression):
+def computePointTrend(_point, _neighbours, _surroundingDict, _expression, _weighting=cfg.DEFAULT_WEIGHTING):
+    if _weighting not in cfg.WEIGHTING:
+        raise ValueError(f'Invalid argument: _weighting in {list(cfg.WEIGHTING)}')
+    exponent = cfg.WEIGHTING[_weighting]
     result = mstaResults(_point.getID())
     count = 0
     for nbp in _neighbours:
@@ -1196,8 +1200,9 @@ def computePointTrend(_point, _neighbours, _surroundingDict, _expression):
         # QgsPoint.azimuth() is measured clockwise from north:
         # East component = sin(azimuth), North component = cos(azimuth)
         azimuth = np.radians(_point.azimuth(nbp))
-        E = float(np.sin(azimuth) / D)
-        N = float(np.cos(azimuth) / D)
+        weight = 1.0 / D ** exponent
+        E = float(np.sin(azimuth) * weight)
+        N = float(np.cos(azimuth) * weight)
         result.SetDistance(D)
         result.SetEasting(E)
         result.SetNorthing(N)
@@ -1205,3 +1210,42 @@ def computePointTrend(_point, _neighbours, _surroundingDict, _expression):
         count += 1
     result.SetUsedNeighbor(count)
     return result
+
+
+# Copy of the point _point (same location and ID) carrying the variables of the point _source.
+# Used by the permutation test: the values are exchanged between the sample locations.
+def permutedPoint(_point, _source):
+    p = mstaPoint(_point.x(), _point.y())
+    p.setID(_point.getID())
+    p.setVariables(_source.getVariables())
+    return p
+
+
+# Monte Carlo permutation test of the module of the resultant vector at each point.
+# H0: no spatial organisation of the samples, i.e. the values (all variables of one sample together)
+# could be at any sample location. The neighbourhoods (search areas, barriers) do not depend on the
+# values: they are computed once (_neighbourIDs: {point ID: [neighbour IDs]}).
+# p-value at a point = (1 + number of permutations with a module >= observed) / (1 + _permutations)
+#   _observed: {point ID: observed module}; _rng: numpy Generator; _progress(fraction) and
+#   _isCanceled() are optional callbacks. Return {point ID: p-value}, or None if cancelled.
+def permutationTest(_points, _neighbourIDs, _expression, _observed, _permutations, _rng,
+                    _weighting=cfg.DEFAULT_WEIGHTING, _progress=None, _isCanceled=None):
+    n = len(_points)
+    exceed = {p.getID(): 0 for p in _points}
+    for k in range(_permutations):
+        if _isCanceled is not None and _isCanceled():
+            return None
+        order = _rng.permutation(n)
+        shadow = {p.getID(): permutedPoint(p, _points[order[i]]) for i, p in enumerate(_points)}
+        for p in _points:
+            pid = p.getID()
+            neighbours = [shadow[i] for i in _neighbourIDs.get(pid, [])]
+            module = 0.0
+            if neighbours:
+                module = computePointTrend(shadow[pid], neighbours, {}, _expression, _weighting).GetResultantModule()
+            # relative tolerance: a permutation giving the same module counts as "as extreme"
+            if module >= _observed[pid] * (1.0 - 1e-9):
+                exceed[pid] += 1
+        if _progress is not None:
+            _progress((k + 1) / _permutations)
+    return {pid: (1.0 + exceed[pid]) / (1.0 + _permutations) for pid in exceed}
