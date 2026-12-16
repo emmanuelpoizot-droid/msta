@@ -184,115 +184,107 @@ class mstaVariable():
         self.range = 0.0 # +/- range centred around value
         self.search = ELLIPSE(self.dg,  self.dg, 0.0) # By default circle search
 
-    # Default operations
-    # + addition
-    def __add__(self, _other):
+    # Default operations. The +/- range is propagated as a maximum (absolute) uncertainty.
+    # Operations between variables with different units are not defined.
+    def _newResult(self, _other, _symbol):
         res = mstaVariable()
-        if not _other.__class__ is mstaVariable:
-            return NotImplemented
-        if self.getUnit() != _other.getUnit():
-            return NotImplemented
-        else:
-            res.setUnit(self.getUnit())
+        res.setUnit(self.getUnit())
         if self.getName() != _other.getName():
-            res.setName(f'{self.getName()}/{_other.getName()}')
+            res.setName(f'{self.getName()}{_symbol}{_other.getName()}')
         else:
             res.setName(self.getName())
-        res = mstaVariable()
-        res.setRange(self.getRange()+self._other.getRange())
-        res.setValue(self.getValue()+_other.getValue())
+        res.setAlias(res.getName())
+        return res
+
+    def _isCompatible(self, _other):
+        return isinstance(_other, mstaVariable) and self.getUnit() == _other.getUnit()
+
+    # + addition
+    def __add__(self, _other):
+        if not self._isCompatible(_other):
+            return NotImplemented
+        res = self._newResult(_other, '+')
+        res.setRange(float(self.getRange() + _other.getRange()))
+        res.setValue(self.getValue() + _other.getValue())
         return res
     def __iadd__(self, _other):
-        self.range = self.getRange()+self._other.getRange()
-        self.value = self.value+_other.getValue()
+        if not self._isCompatible(_other):
+            return NotImplemented
+        self.range = float(self.getRange() + _other.getRange())
+        self.value = self.getValue() + _other.getValue()
         return self
     # - substraction
     def __sub__(self, _other):
-        res = mstaVariable()
-        if not _other.__class__ is mstaVariable:
+        if not self._isCompatible(_other):
             return NotImplemented
-        if self.getUnit() != _other.getUnit():
-            return NotImplemented
-        else:
-            res.setUnit(self.getUnit())
-        if self.getName() != _other.getName():
-            res.setName(f'{self.getName()}/{_other.getName()}')
-        else:
-            res.setName(self.getName())
-        res = mstaVariable()
-        self.setRange(self.getRange()+self._other.getRange())
-        res.setValue(self.getValue()-_other.getValue())
+        res = self._newResult(_other, '-')
+        res.setRange(float(self.getRange() + _other.getRange()))
+        res.setValue(self.getValue() - _other.getValue())
         return res
     def __isub__(self, _other):
-        self.range = self.getRange()+self._other.getRange()
-        self.value = self.value-_other.getValue()
+        if not self._isCompatible(_other):
+            return NotImplemented
+        self.range = float(self.getRange() + _other.getRange())
+        self.value = self.getValue() - _other.getValue()
         return self
     # * multiplication
     def __mul__(self, _other):
-        res = mstaVariable()
-        if not _other.__class__ is mstaVariable:
+        if not self._isCompatible(_other):
             return NotImplemented
-        if self.getUnit() != _other.getUnit():
-            return NotImplemented
-        else:
-            res.setUnit(self.getUnit())
-        if self.getName() != _other.getName():
-            res.setName(f'{self.getName()}/{_other.getName()}')
-        else:
-            res.setName(self.getName())
-        res = mstaVariable()
-        res.range = (_other.getValue() * self.getRange()) + (self.getValue() * _other.getRange())
+        res = self._newResult(_other, '*')
+        res.setRange(float(abs(_other.getValue()) * self.getRange() + abs(self.getValue()) * _other.getRange()))
         res.setValue(self.getValue() * _other.getValue())
         return res
     def __imul__(self, _other):
-        self.range = (_other.getValue() * self.getRange()) + (self.getValue() * _other.getRange())
-        self.setvalue = self.value * _other.getValue()
+        if not self._isCompatible(_other):
+            return NotImplemented
+        self.range = float(abs(_other.getValue()) * self.getRange() + abs(self.getValue()) * _other.getRange())
+        self.value = self.getValue() * _other.getValue()
         return self
-    # / division
+    # / division (ZeroDivisionError if the value of _other is 0)
+    def _divRange(self, _other):
+        q = self.getValue() / _other.getValue()
+        return float((self.getRange() + abs(q) * _other.getRange()) / abs(_other.getValue()))
     def __truediv__(self, _other):
-        res = mstaVariable()
-        if not _other.__class__ is mstaVariable:
+        if not self._isCompatible(_other):
             return NotImplemented
-        if self.getUnit() != _other.getUnit():
-            return NotImplemented
-        else:
-            res.setUnit(self.getUnit())
-        if self.getName() != _other.getName():
-            res.setName(f'{self.getName()}/{_other.getName()}')
-        else:
-            res.setName(self.getName())
-        res = mstaVariable()
-        res.range = (1/_other.getValue())*(self.getRange()+(self.getValue()/_other.getgetValue()*_other.getRange()))
+        res = self._newResult(_other, '/')
+        res.setRange(self._divRange(_other))
         res.setValue(self.getValue() / _other.getValue())
         return res
     def __itruediv__(self, _other):
-        self.range = (1/_other.getValue())*(self.getRange()+(self.getValue()/_other.getgetValue()*_other.getRange()))
-        self.value = self.value / _other.getValue()
+        if not self._isCompatible(_other):
+            return NotImplemented
+        self.range = self._divRange(_other)
+        self.value = self.getValue() / _other.getValue()
         return self
+
+    # Comparisons take the +/- range (measurement tolerance) into account:
+    # each value is an interval [value - range, value + range].
+    # Two values are equal when their intervals overlap, otherwise one is lower than the other.
+    # ==, < and > are therefore exclusive and cover all cases. With a range of 0 they are the usual ones.
     # == equality
     def __eq__(self, _other):
         if isinstance(_other, str):  # Convenient to compare directly variables names
             return self.getName() == _other
-        if self.isInRange(_other.getValue()) or _other.isInRange(self.getValue()):
-            return True
-        else:
-            return False
+        if not isinstance(_other, mstaVariable):
+            return NotImplemented
+        return abs(self.getValue() - _other.getValue()) <= self.getRange() + _other.getRange()
     # != non equality
     def __ne__(self, _other):
-        if not self.isInRange(_other.getValue()) and not _other.isInRange(self.getValue()):
-            return True
-        else:
-            return False
+        res = self.__eq__(_other)
+        return res if res is NotImplemented else not res
+    __hash__ = object.__hash__
     # < lower than
     def __lt__(self, _other):
         return self.getMax() < _other.getMin()
     def __le__(self, _other):
-        return self.getMax() <= _other.getMin()
-    # > upper thn
+        return self < _other or self == _other
+    # > upper than
     def __gt__(self, _other):
         return self.getMin() > _other.getMax()
     def __ge__(self, _other):
-        return self.getMin() >= _other.getMax()
+        return self > _other or self == _other
 
     # Print the name only
     def __repr__(self):
@@ -385,10 +377,15 @@ class mstaVariable():
         # Select in the bounding box of the ellipse/circle geometry to restrict the list of points to look at
         request = QgsFeatureRequest()
         request.setFilterRect(ellipse.boundingBox()).setFlags(QgsFeatureRequest.ExactIntersect)
+        # pointsDB: dictionary {point ID: mstaPoint} (a list of mstaPoint is also accepted).
+        # Points are found by their ID, not by their position in a list: feature IDs need not be 1..n
+        if not isinstance(pointsDB, dict):
+            pointsDB = {p.getID(): p for p in pointsDB}
+        searchArea = QgsGeometry(ellipse.toPolygon())
         # Loop over the select points inside the box if any
         for f in temporaryLayer.getFeatures(request):
-            if QgsGeometry(ellipse.toPolygon()).contains(f.geometry()) and f.id() != centralPoint.getID():
-                retValue.append(pointsDB[f.id()-1])  # Construction of the list of neighbor mstaPoints
+            if f.id() != centralPoint.getID() and f.id() in pointsDB and searchArea.contains(f.geometry()):
+                retValue.append(pointsDB[f.id()])  # Construction of the list of neighbor mstaPoints
         return retValue
 
 #############################################################################
@@ -538,17 +535,18 @@ class mstaTrendCase():
     # Get the result of the comparison between centralPoint value and neiborPoint value
     # Return a tuple (test, names): names is the list with the name of this trend case if test is True, empty otherwise
     def compute(self, centralPoint, neighborPoint, surroundingDict):
-        centralPointVariable = centralPoint.getVariableValueByName(self.getLeftVar().getName())
-        neighborPointVariable = neighborPoint.getVariableValueByName(self.getRightVar().getName())
-        # Check if neighborPoint is in surrounding list of variables points
-        #if not (neighborPoint in surroundingDict[centralPointVariable] and neighborPoint in surroundingDict[neighborPointVariable]):
-        #    return False, ""
+        # Comparisons are made on mstaVariable objects: the +/- range (tolerance) of each variable is
+        # taken into account (see mstaVariable.__eq__, __lt__ and __gt__)
+        centralPointVariable = centralPoint.getVariableByName(self.getLeftVar().getName())
+        neighborPointVariable = neighborPoint.getVariableByName(self.getRightVar().getName())
         if self.getComp() == cfg.COMP['sup']:
             test = centralPointVariable > neighborPointVariable
         elif self.getComp() == cfg.COMP['inf']:
             test = centralPointVariable < neighborPointVariable
         elif self.getComp() == cfg.COMP['eq']:
             test = centralPointVariable == neighborPointVariable
+        elif self.getComp() == cfg.COMP['diff']:
+            test = centralPointVariable != neighborPointVariable
         else:  # Should normally never be the case
             test = False
         return (True, [self.getTrendName()]) if test else (False, [])
