@@ -130,6 +130,27 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.menuFile.insertSeparator(self.actionCloseDataSet)
         self.actionSaveConfig.triggered.connect(self.SaveConfiguration)
         self.actionLoadConfig.triggered.connect(self.LoadConfiguration)
+        # Distance weighting of the trend vectors and significance test (Run menu)
+        self.weightingMenu = QMenu("Distance weighting", self)
+        self.weightingGroup = QActionGroup(self)
+        self.weightingGroup.setExclusive(True)
+        self.weightingActions = dict()
+        for key in cfg.WEIGHTING:
+            action = QAction(cfg.WEIGHTING_LABEL[key], self)
+            action.setCheckable(True)
+            action.setData(key)
+            action.setChecked(key == cfg.DEFAULT_WEIGHTING)
+            self.weightingGroup.addAction(action)
+            self.weightingMenu.addAction(action)
+            self.weightingActions[key] = action
+        self.actionSignificance = QAction("Significance test...", self)
+        self.actionSignificance.setToolTip("Monte Carlo permutation test of the module at each point")
+        self.actionSignificance.triggered.connect(self.SetSignificanceTest)
+        self.computeMSTA.insertMenu(self.actionComputeMSTA, self.weightingMenu)
+        self.computeMSTA.insertAction(self.actionComputeMSTA, self.actionSignificance)
+        self.computeMSTA.insertSeparator(self.actionComputeMSTA)
+        self.permutations = 0   # Number of permutations of the significance test (0: no test)
+        self.randomSeed = None  # Seed of the permutations (None: a new one at each computation)
         self.actionExportResults = QAction("Export results to GeoPackage...", self)
         self.computeMSTA.addSeparator()
         self.computeMSTA.addAction(self.actionExportResults)
@@ -352,10 +373,38 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         return np.array(coords, dtype=float).reshape(len(coords), 2), dataset, varnames
 
     ###############################################
+    # Distance weighting chosen in the Run menu (key of cfg.WEIGHTING)
+    def GetWeighting(self):
+        action = self.weightingGroup.checkedAction()
+        return action.data() if action is not None else cfg.DEFAULT_WEIGHTING
+
+    def SetWeighting(self, _key):
+        if _key not in self.weightingActions:
+            raise ValueError(f"Unknown distance weighting: {_key}")
+        self.weightingActions[_key].setChecked(True)
+
+    @pyqtSlot(bool)
+    def SetSignificanceTest(self):
+        value, ok = QInputDialog.getInt(self, "Significance test",
+                                        "Number of permutations of the Monte Carlo test\n"
+                                        "(0: no test; 999 gives p-values down to 0.001):",
+                                        self.permutations if self.permutations > 0 else 999, 0, 99999, 100)
+        if not ok:
+            return
+        self.permutations = value
+        if value > 0:
+            self.updateLogViewPort(999, f"Significance test: {value} permutations. "
+                                        "The p-value of each point is written in the PValue field.")
+        else:
+            self.updateLogViewPort(999, "Significance test disabled.")
+
+    ###############################################
     # Configuration: variables settings, trend cases, expression and barrier layers (JSON file)
     def GetConfiguration(self):
         return mstaConfig.configToDict(self.theVariablesObject, self.selectedVariableNames, self.theTrendsList,
-                                       self.theExpressionObject, self.barrierListLayers)
+                                       self.theExpressionObject, self.barrierListLayers,
+                                       {"weighting": self.GetWeighting(), "permutations": self.permutations,
+                                        "seed": self.randomSeed})
 
     @pyqtSlot(bool)
     def SaveConfiguration(self):
@@ -404,6 +453,12 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         # Trend cases and expression first: they raise ValueError if a variable is missing
         trends = [mstaConfig.trendFromDict(d, variables) for d in _config.get("trends", [])]
         expression = mstaConfig.trendFromDict(_config.get("expression", {"type": "composed"}), variables)
+        options = _config.get("options", {})
+        weighting = options.get("weighting", cfg.DEFAULT_WEIGHTING)
+        if weighting not in cfg.WEIGHTING:
+            raise ValueError(f"Unknown distance weighting: {weighting}")
+        permutations = int(options.get("permutations", 0))
+        seed = options.get("seed")
         barriers, missing = mstaConfig.findBarrierLayers(_config.get("barriers", []))
         if missing:
             messages.append(f"Barrier layers not found in the project: {', '.join(missing)}")
@@ -416,11 +471,15 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.theTrendsList = trends
         self.theExpressionObject = expression
         self.barrierListLayers = barriers
+        self.SetWeighting(weighting)
+        self.permutations = max(0, permutations)
+        self.randomSeed = None if seed is None else int(seed)
         self.actionSetGSTATrend.setEnabled(any(v.getAlias() in ("Mean", "Sorting", "Skewness")
                                                for v in self.theVariablesObject))
         self.computeMSTA.setEnabled(len(trends) > 0)
         messages.append(f"{len(self.selectedVariableNames)} selected variable(s), {len(trends)} trend case(s), "
-                        f"expression: {expression.__str__() or 'none'}, {len(barriers)} barrier layer(s)")
+                        f"expression: {expression.__str__() or 'none'}, {len(barriers)} barrier layer(s), "
+                        f"weighting: {cfg.WEIGHTING_LABEL[weighting]}, permutations: {self.permutations}")
         return messages
 
     ###############################################
@@ -562,6 +621,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         pr.addAttributes([_newField("Module", "Double")])
         pr.addAttributes([_newField("Neigh", "Int")])
         pr.addAttributes([_newField("Comments", "String")])
+        pr.addAttributes([_newField("PValue", "Double")])
         vl.updateFields() # tell the vector layer to fetch changes from the provider
 
         # add features
@@ -1144,11 +1204,17 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         # Spatial indexes of the points and barriers, built here in the main thread:
         # the computation itself runs in a QGIS background task (see the task bar of QGIS, it can be cancelled)
         context = mstaSearchContext(self.points, self.temporaryLayer.crs(), self.barrierListLayers)
+        weighting = self.GetWeighting()
         self.computeTask = mstaComputeTask(self.points, context, self.theExpressionObject, varsList,
-                                           self.ComputeMSTAFinished)
+                                           self.ComputeMSTAFinished, weighting, self.permutations, self.randomSeed)
         # Data, variables and trends cannot be modified during the computation
         self.menuBar().setEnabled(False)
-        self.updateLogViewPort(999, "Start computation... (progress in the QGIS task bar)")
+        settings = [f"Start computation... (progress in the QGIS task bar)",
+                    f"Expression: {self.theExpressionObject}",
+                    f"Distance weighting: {cfg.WEIGHTING_LABEL[weighting]}"]
+        if self.permutations > 0:
+            settings.append(f"Significance test: {self.permutations} permutations, random seed {self.computeTask.seed}")
+        self.updateLogViewPort(999, settings)
         QgsApplication.taskManager().addTask(self.computeTask)
         return
 
@@ -1165,7 +1231,11 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             return
         layer = self.temporaryLayer
         fields = layer.fields()
-        idx = {name: fields.indexOf(name) for name in ("Angle", "Module", "Trends", "Scores", "Neigh", "Comments")}
+        if fields.indexOf("PValue") < 0:  # Layer created by a previous version of MSTA
+            layer.dataProvider().addAttributes([_newField("PValue", "Double")])
+            layer.updateFields()
+            fields = layer.fields()
+        idx = {name: fields.indexOf(name) for name in ("Angle", "Module", "Trends", "Scores", "Neigh", "Comments", "PValue")}
         changes = dict()
         existing = {f.id() for f in layer.getFeatures(QgsFeatureRequest().setNoAttributes())}
         for pid, result in _task.results.items():
@@ -1177,9 +1247,17 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                             idx["Trends"]: result.GetTrendText(),     # Best trend case: largest module, then most neighbors
                             idx["Scores"]: result.GetTrendScores(),   # Module and number of neighbors for each trend case
                             idx["Neigh"]: count,
-                            idx["Comments"]: f"Neighbor used : {count}"}
+                            idx["Comments"]: f"Neighbor used : {count}, weighting {_task.weighting}",
+                            # NULL when the significance test was not run
+                            idx["PValue"]: _task.pValues.get(pid) if _task.pValues else None}
         layer.dataProvider().changeAttributeValues(changes)
         layer.triggerRepaint()
-        self.updateLogViewPort(999, "Computation ended.\nResults are in the temporary layer attributs table")
+        ended = ["Computation ended.", "Results are in the temporary layer attributs table"]
+        if _task.pValues:
+            p = np.array(list(_task.pValues.values()))
+            ended.append(f"Significance test ({_task.permutations} permutations, seed {_task.seed}): "
+                         f"{int((p <= 0.05).sum())} point(s) with p <= 0.05, {int((p <= 0.01).sum())} with p <= 0.01 "
+                         f"out of {len(p)}")
+        self.updateLogViewPort(999, ended)
         self.computeFinished.emit()
         return

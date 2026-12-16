@@ -296,5 +296,66 @@ class TestSearchContext(unittest.TestCase):
         self.assertEqual(task.results[3].GetUsedNeighbor(), 0)
 
 
+class TestWeightingAndSignificance(unittest.TestCase):
+
+    def setUp(self):
+        self.M = variable("M", 0.0)
+        self.M.setSearch(25.0, 25.0, 0.0)
+        self.expr = core.mstaComposedTrendCase(core.mstaTrendCase(self.M, 'inf'))
+
+    def test_weighting(self):
+        c = point(1, 0, 0, M=1.0)
+        nb = [point(2, 0, 10, M=2.0), point(3, 20, 0, M=2.0)]
+        expected = {'1/D': (0.1, 0.05), '1/D2': (0.01, 0.0025), 'none': (1.0, 1.0)}
+        for key, (n, e) in expected.items():
+            r = core.computePointTrend(c, nb, {}, self.expr, key)
+            self.assertAlmostEqual(r.GetResultantModule(), math.hypot(n, e), msg=key)
+            self.assertAlmostEqual(r.GetAzimuth(), math.degrees(math.atan2(e, n)), msg=key)
+        with self.assertRaises(ValueError):
+            core.computePointTrend(c, nb, {}, self.expr, '1/D3')
+
+    def grid(self, values):
+        pts = []
+        for i, v in enumerate(values):
+            x, y = (i % 7) * 10.0, (i // 7) * 10.0
+            pts.append(point(i + 1, x, y, M=float(v)))
+        return pts
+
+    def run_test(self, pts, permutations=199, seed=1):
+        ctx = core.mstaSearchContext(pts)
+        variables = core.getExpressionVariables(self.expr)
+        neighbourIDs, observed = {}, {}
+        for p in pts:
+            nb, sd = core.findNeighbours(p, ctx, variables)
+            neighbourIDs[p.getID()] = [q.getID() for q in nb]
+            observed[p.getID()] = core.computePointTrend(p, nb, sd, self.expr).GetResultantModule()
+        import numpy as np
+        return core.permutationTest(pts, neighbourIDs, self.expr, observed, permutations,
+                                    np.random.default_rng(seed))
+
+    def test_gradient_is_significant(self):
+        # M increases regularly to the North-East: the vectors of the central points are significant
+        pts = self.grid([(i % 7) + (i // 7) for i in range(49)])
+        p = self.run_test(pts)
+        centre = 7 * 3 + 3 + 1
+        self.assertLessEqual(p[centre], 0.05)
+        self.assertTrue(all(1.0 / 200 <= v <= 1.0 for v in p.values()))
+
+    def test_reproducible_and_random_field(self):
+        import random
+        rnd = random.Random(5)
+        pts = self.grid([rnd.random() for _ in range(49)])
+        p1 = self.run_test(pts, 99, seed=3)
+        p2 = self.run_test(pts, 99, seed=3)
+        self.assertEqual(p1, p2)
+        # No spatial structure: most points are not significant
+        self.assertLess(sum(v <= 0.05 for v in p1.values()), 10)
+
+    def test_isolated_point(self):
+        pts = [point(1, 0, 0, M=1.0), point(2, 0, 10, M=2.0), point(3, 500, 500, M=0.0)]
+        p = self.run_test(pts, 19)
+        self.assertEqual(p[3], 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -15,9 +15,12 @@
  *                                                                         *
  ***************************************************************************/
 """
+import numpy as np
+
 from qgis.core import QgsTask, QgsMessageLog, Qgis
 
-from .mstaCoreClass import findNeighbours, computePointTrend
+from .mstaCoreClass import findNeighbours, computePointTrend, permutationTest
+from . import config as cfg
 
 
 class mstaComputeTask(QgsTask):
@@ -27,28 +30,49 @@ class mstaComputeTask(QgsTask):
     beforehand in the main thread. The results are given to _onFinished(task, ok) in the
     main thread, where they can be written to the layer:
         task.results: {point ID: mstaResults}
+        task.pValues: {point ID: p-value} of the permutation test (empty if _permutations = 0)
+    _weighting: distance weighting (cfg.WEIGHTING), _permutations: number of permutations of the
+    significance test (0: no test), _seed: seed of the random generator (None: random, see task.seed)
     """
 
-    def __init__(self, _points, _context, _expression, _variables, _onFinished=None):
+    def __init__(self, _points, _context, _expression, _variables, _onFinished=None,
+                 _weighting=cfg.DEFAULT_WEIGHTING, _permutations=0, _seed=None):
         super().__init__("MSTA trend computation", QgsTask.Flag.CanCancel)
         self.points = _points
         self.context = _context
         self.expression = _expression
         self.variables = _variables
         self.onFinished = _onFinished
+        self.weighting = _weighting
+        self.permutations = int(_permutations)
+        self.seed = int(_seed) if _seed is not None else int(np.random.SeedSequence().entropy % (2 ** 31))
         self.results = dict()
+        self.pValues = dict()
         self.error = None
 
     def run(self):
         try:
             n = len(self.points)
+            # Share of the progress bar of the first step (the permutations take the rest)
+            share = 100.0 / (1 + self.permutations) if self.permutations > 0 else 100.0
+            neighbourIDs = dict()
             for i, point in enumerate(self.points):
                 if self.isCanceled():
                     return False
                 neighbours, surroundingDict = findNeighbours(point, self.context, self.variables)
+                neighbourIDs[point.getID()] = [p.getID() for p in neighbours]
                 self.results[point.getID()] = computePointTrend(point, neighbours, surroundingDict,
-                                                                self.expression)
-                self.setProgress(100.0 * (i + 1) / n)
+                                                                self.expression, self.weighting)
+                self.setProgress(share * (i + 1) / n)
+            if self.permutations > 0:
+                observed = {pid: r.GetResultantModule() for pid, r in self.results.items()}
+                pValues = permutationTest(self.points, neighbourIDs, self.expression, observed,
+                                          self.permutations, np.random.default_rng(self.seed), self.weighting,
+                                          lambda f: self.setProgress(share + (100.0 - share) * f),
+                                          self.isCanceled)
+                if pValues is None:
+                    return False
+                self.pValues = pValues
             return True
         except Exception as e:  # reported in finished(), in the main thread
             self.error = e

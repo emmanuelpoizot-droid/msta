@@ -45,3 +45,8 @@ UPDATEDB = {'varalias' : 0,
             'varvalue' : 2,
             'vartrend' : 3,
             'varsearch' : 4}
+
+# Distance weighting of the trend vectors: name -> exponent p, each vector is (unit vector) / D**p
+WEIGHTING = {'1/D': 1, '1/D2': 2, 'none': 0}
+WEIGHTING_LABEL = {'1/D': '1/D', '1/D2': '1/D²', 'none': 'None (unit vectors)'}
+DEFAULT_WEIGHTING = '1/D'
