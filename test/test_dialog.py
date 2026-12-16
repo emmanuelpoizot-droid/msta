@@ -1,0 +1,68 @@
+# coding=utf-8
+"""Tests of the main window: creation and a full trend computation on a small data set.
+
+They need QGIS. From the folder above the plugin, run:
+    QT_QPA_PLATFORM=offscreen python -m unittest msta.test.test_dialog
+"""
+import importlib
+import os
+import sys
+import unittest
+
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_pkg = os.path.basename(_root)
+if os.path.dirname(_root) not in sys.path:
+    sys.path.insert(0, os.path.dirname(_root))
+
+utilities = importlib.import_module(f"{_pkg}.test.utilities")
+QGIS_APP, CANVAS, IFACE, PARENT = utilities.get_qgis_app()
+
+from qgis.core import QgsProject  # noqa: E402
+
+dialogModule = importlib.import_module(f"{_pkg}.multi_sediment_trend_analysis_dialog")
+core = importlib.import_module(f"{_pkg}.mstaCoreClass")
+
+
+class TestDialog(unittest.TestCase):
+
+    def setUp(self):
+        self.dialog = dialogModule.mstaDialog(IFACE)
+
+    def tearDown(self):
+        if self.dialog.temporaryLayer:
+            QgsProject.instance().removeMapLayer(self.dialog.temporaryLayer.id())
+        self.dialog.close()
+        self.dialog = None
+
+    def test_initial_state(self):
+        self.assertEqual(self.dialog.windowTitle(), 'Multi Sediment Trend Analysis')
+        self.assertFalse(self.dialog.menuVariables.isEnabled())
+        self.assertFalse(self.dialog.actionSetTrend.isEnabled())
+
+    def test_compute(self):
+        # Four samples on a 10 m grid, M increases to the North-East
+        coords = [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0), (10.0, 10.0)]
+        values = [[1.0], [2.0], [2.0], [3.0]]
+        d = self.dialog
+        d.theVariablesObject, d.points = d.createPointDB(values, ["M"], coords)
+        d.temporaryLayer = d.CreateTemporaryLayer(coords, "test", "EPSG:2154")
+        for p in d.points:
+            p.getVariableByName("M").setSearch(12.0, 12.0, 0.0)
+        M = d.points[0].getVariableByName("M")
+        d.theExpressionObject = core.mstaComposedTrendCase(core.mstaTrendCase(M, 'inf'))
+        d.ComputeMSTA()
+
+        feats = {f.id(): f for f in d.temporaryLayer.getFeatures()}
+        # From (0, 0): neighbours at North and East are both larger -> azimuth 45
+        self.assertAlmostEqual(feats[1]["Angle"], 45.0)
+        self.assertEqual(feats[1]["Neigh"], 2)
+        # From (10, 10): no larger neighbour
+        self.assertEqual(feats[4]["Neigh"], 0)
+        self.assertAlmostEqual(feats[4]["Module"], 0.0)
+        # From (10, 0): only (10, 10) is larger and within 12 m -> North
+        self.assertAlmostEqual(feats[2]["Angle"], 0.0)
+        self.assertAlmostEqual(feats[2]["Module"], 0.1)
+
+
+if __name__ == "__main__":
+    unittest.main()
