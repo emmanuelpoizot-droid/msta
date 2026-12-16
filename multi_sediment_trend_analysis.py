@@ -24,6 +24,7 @@
 from qgis.PyQt.QtCore import QSettings, QTranslator, QCoreApplication, QFile
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.core import QgsApplication, QgsMessageLog
 try:  # Qt6 (QGIS 4): QAction lives in QtGui
     from qgis.PyQt.QtGui import QAction
 except ImportError:  # Qt5 (QGIS 3)
@@ -176,10 +177,25 @@ class msta():
             text=self.tr(u'MSTA'),
             callback=self.run,
             parent=self.iface.mainWindow())
+        self.initProcessing()
+
+    def initProcessing(self):
+        """Register the MSTA Processing provider (algorithms in the Processing toolbox)."""
+        self.provider = None
+        try:
+            from .mstaProcessing import mstaProvider
+        except ImportError as e:  # numpy missing: the toolbox algorithm is not available
+            QgsMessageLog.logMessage(f"MSTA Processing provider not loaded: {e}", "MSTA")
+            return
+        self.provider = mstaProvider()
+        QgsApplication.processingRegistry().addProvider(self.provider)
 
 
     def unload(self):
         """Removes the plugin menu item and icon from QGIS GUI."""
+        if getattr(self, "provider", None) is not None:
+            QgsApplication.processingRegistry().removeProvider(self.provider)
+            self.provider = None
         for action in self.actions:
             self.iface.removePluginVectorMenu(self.menu, action)
             self.iface.removeToolBarIcon(action)
