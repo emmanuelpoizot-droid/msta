@@ -80,6 +80,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.actionComputeMSTA.triggered.connect(self.ComputeMSTA)
         self.actionBarrierLayers.triggered.connect(self.BarrierLayers)
         self.actionViewDataSet.triggered.connect(self.ViewDataSet)
+        self.actionSaveViewText.triggered.connect(self.SaveViewText)
+        self.actionLoadViewText.triggered.connect(self.LoadViewText)
         self.actionClearViewText.triggered.connect(self.SetClearText)
         self.actionCloseDataSet.triggered.connect(self.CloseCurrentDataSet)
         self.actionGetStatistics.triggered.connect(self.PrintVariableStatistics)
@@ -504,6 +506,63 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
     @pyqtSlot(bool)
     def SetClearText(self):
         self.textwidget.clear()
+
+    ###############################################
+    # View menu: save the text of the viewport in a file.
+    # A .html file keeps the formatting (colors...), any other
+    # extension is written as plain text.
+    @pyqtSlot(bool)
+    def SaveViewText(self):
+        if self.textwidget.document().isEmpty():
+            QMessageBox.information(self, "Save text", "There is no text to save.")
+            return
+        fileName, selectedFilter = QFileDialog.getSaveFileName(self, "Save the text of the view",
+                                    os.path.join(self.workingDir, "msta_log.txt"),
+                                    "Text files (*.txt);;HTML files (*.html *.htm);;All files (*)")
+        if not fileName:
+            return
+        if not os.path.splitext(fileName)[1]:
+            fileName += ".html" if selectedFilter.startswith("HTML") else ".txt"
+        if os.path.splitext(fileName)[1].lower() in (".html", ".htm"):
+            content = self.textwidget.toHtml()
+        else:
+            content = self.textwidget.toPlainText()
+        try:
+            with open(fileName, "w", encoding="utf-8") as f:
+                f.write(content)
+        except OSError as e:
+            QMessageBox.critical(self, "Save text", f"Could not save the text in {fileName}:\n{e}")
+            return
+        self.workingDir = os.path.dirname(fileName)
+
+    ###############################################
+    # View menu: load a text previously saved with Save...
+    # The loaded text replaces the current content of the viewport.
+    @pyqtSlot(bool)
+    def LoadViewText(self):
+        fileName, _ = QFileDialog.getOpenFileName(self, "Load a text in the view", self.workingDir,
+                                    "Text files (*.txt);;HTML files (*.html *.htm);;All files (*)")
+        if not fileName:
+            return
+        if not self.textwidget.document().isEmpty():
+            answer = QMessageBox.question(self, "Load text",
+                                          "The current text of the view will be replaced. Continue?",
+                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        try:
+            with open(fileName, "r", encoding="utf-8", errors="replace") as f:
+                content = f.read()
+        except OSError as e:
+            QMessageBox.critical(self, "Load text", f"Could not read {fileName}:\n{e}")
+            return
+        if os.path.splitext(fileName)[1].lower() in (".html", ".htm"):
+            self.textwidget.setHtml(content)
+        else:
+            self.textwidget.setPlainText(content)
+        self.textwidget.moveCursor(QTextCursor.MoveOperation.End)
+        self.textwidget.setTextColor(QColor("black"))
+        self.workingDir = os.path.dirname(fileName)
 
     @pyqtSlot(bool)
     def PrintVariableStatistics(self):
