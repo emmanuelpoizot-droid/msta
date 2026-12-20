@@ -36,12 +36,13 @@ from qgis.PyQt.QtWidgets import  (QRadioButton,
                               QPushButton,
                               QHBoxLayout,
                               QTableWidget,
-                              QTableWidgetItem)
+                              QTableWidgetItem,
+                              QLabel)
 from qgis.PyQt.QtCore import QObject, pyqtSlot, Qt
 import itertools as it
 from functools import partial
 from qgis.gui import QgsMapLayerComboBox,QgsMapCanvas
-from qgis.core import QgsMapLayerProxyModel, QgsVectorLayer, Qgis
+from qgis.core import QgsMapLayerProxyModel, QgsVectorLayer, QgsProject, QgsWkbTypes, Qgis
 
 # Point layer filter (Qgis.LayerFilter since QGIS 3.34, QgsMapLayerProxyModel before)
 _POINT_LAYER_FILTER = (Qgis.LayerFilter.PointLayer if hasattr(Qgis, "LayerFilter")
@@ -1172,28 +1173,50 @@ class SetMSTAOperandDlg(QDialog):
 #############################################################################
 # Class to select layer(s) used as barrier
 #############################################################################
+# Line and polygon geometry types (Qgis.GeometryType since QGIS 3.30, QgsWkbTypes before)
+if hasattr(Qgis, "GeometryType"):
+    _BARRIER_GEOMETRIES = {Qgis.GeometryType.Line: "lines", Qgis.GeometryType.Polygon: "polygons"}
+else:
+    _BARRIER_GEOMETRIES = {QgsWkbTypes.LineGeometry: "lines", QgsWkbTypes.PolygonGeometry: "polygons"}
+
+
+# Vector layers of the project that can be used as barriers (lines or polygons), in the order of
+# the layer tree, visible or not. Point layers are left out: a segment never crosses a point.
+def barrierCandidateLayers(_project=None):
+    project = _project if _project is not None else QgsProject.instance()
+    layers = list(project.layerTreeRoot().layerOrder())
+    for layer in project.mapLayers().values():  # layers outside the layer tree
+        if layer not in layers:
+            layers.append(layer)
+    return [l for l in layers
+            if isinstance(l, QgsVectorLayer) and l.isValid() and l.geometryType() in _BARRIER_GEOMETRIES]
+
+
 class SelectBarrierLayerDlg(QDialog):
-    def __init__(self, canvas, barrierLayerList, parent=None):
+    def __init__(self, barrierLayerList, parent=None, project=None):
         super(SelectBarrierLayerDlg, self).__init__(parent)
         self.setWindowTitle("MSTA barrier layer(s)")
-        if not (isinstance(canvas, QgsMapCanvas)):
-            raise TypeError('Invalid argument: isinstance(canvas, QgsMapCanvas)')
         if not (isinstance(barrierLayerList, list)):
             raise TypeError('Invalid argument: isinstance(barrierLayerList, list)')
-        layers = canvas.layers()
-        self.layersGroupBox = QGroupBox("Vector layer(s)")
+        selectedIDs = set()
+        for bl in barrierLayerList:
+            try:
+                selectedIDs.add(bl.id())
+            except RuntimeError:  # layer removed from the project since
+                pass
+        self.layersGroupBox = QGroupBox("Line and polygon layer(s)")
         self.gridLayout = QGridLayout()
         self.layersLayout = QVBoxLayout()
-        self.checkBoxLayerDict = dict()
-        self.mapLayersDict = dict()
-        for vl in layers:
-            # Construction of the initial dictionary of checkboxes and IDs
-            if isinstance(vl, QgsVectorLayer):
-                self.checkBoxLayerDict[vl.name()] = QCheckBox(vl.name())
-                self.mapLayersDict[vl.name()] = vl
-                if vl.name() in [bl.name() for bl in barrierLayerList]:
-                    self.checkBoxLayerDict[vl.name()].setChecked(True)
-                self.layersLayout.addWidget(self.checkBoxLayerDict[vl.name()])
+        self.checkBoxLayerDict = dict()  # layer ID -> checkbox
+        self.mapLayersDict = dict()  # layer ID -> layer
+        for vl in barrierCandidateLayers(project):
+            box = QCheckBox(f"{vl.name()} ({_BARRIER_GEOMETRIES[vl.geometryType()]})")
+            box.setChecked(vl.id() in selectedIDs)
+            self.checkBoxLayerDict[vl.id()] = box
+            self.mapLayersDict[vl.id()] = vl
+            self.layersLayout.addWidget(box)
+        if not self.checkBoxLayerDict:
+            self.layersLayout.addWidget(QLabel("No line or polygon layer in the project."))
         self.layersGroupBox.setLayout(self.layersLayout)
         self.gridLayout.addWidget(self.layersGroupBox, 0, 0)
         self.buttonBox = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)

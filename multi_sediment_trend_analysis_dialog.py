@@ -1160,7 +1160,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
     ###############################################
     @pyqtSlot(bool)
     def BarrierLayers(self):
-        dlg = SelectBarrierLayerDlg(self.iface.mapCanvas(), self.barrierListLayers)
+        dlg = SelectBarrierLayerDlg(self.barrierListLayers, self)
         result = dlg.exec()
         if result:
             self.barrierListLayers = dlg.GetBarrierLIst()

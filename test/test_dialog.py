@@ -20,7 +20,7 @@ QGIS_APP, CANVAS, IFACE, PARENT = utilities.get_qgis_app()
 import math  # noqa: E402
 import time  # noqa: E402
 
-from qgis.core import QgsProject, QgsApplication  # noqa: E402
+from qgis.core import QgsProject, QgsApplication, QgsVectorLayer  # noqa: E402
 
 dialogModule = importlib.import_module(f"{_pkg}.multi_sediment_trend_analysis_dialog")
 core = importlib.import_module(f"{_pkg}.mstaCoreClass")
@@ -43,6 +43,20 @@ class TestDialog(unittest.TestCase):
         self.assertEqual(self.dialog.windowTitle(), 'Multi Sediment Trend Analysis')
         self.assertFalse(self.dialog.menuVariables.isEnabled())
         self.assertFalse(self.dialog.actionSetTrend.isEnabled())
+
+    def test_barrier_layers_lines_and_polygons(self):
+        # Line and polygon layers are proposed as barriers, visible or not; point layers are not
+        utils = importlib.import_module(f"{_pkg}.mstaUtilsClass")
+        layers = [QgsVectorLayer(f"{wkb}?crs=EPSG:2154", name, "memory")
+                  for wkb, name in [("Point", "pts"), ("LineString", "coast"), ("Polygon", "island")]]
+        QgsProject.instance().addMapLayers(layers)
+        try:
+            QgsProject.instance().layerTreeRoot().findLayer(layers[2].id()).setItemVisibilityChecked(False)
+            dlg = utils.SelectBarrierLayerDlg([layers[2]])
+            self.assertEqual(set(dlg.checkBoxLayerDict), {layers[1].id(), layers[2].id()})
+            self.assertEqual([l.id() for l in dlg.GetBarrierLIst()], [layers[2].id()])
+        finally:
+            QgsProject.instance().removeMapLayers([l.id() for l in layers])
 
     def test_compute(self):
         # Four samples on a 10 m grid, M increases to the North-East

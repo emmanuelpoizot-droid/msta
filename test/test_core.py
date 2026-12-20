@@ -166,6 +166,8 @@ def memoryLayer(coords, wkb="point"):
         f = QgsFeature()
         if wkb == "point":
             f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(*c)))
+        elif wkb == "polygon":
+            f.setGeometry(QgsGeometry.fromPolygonXY([[QgsPointXY(*xy) for xy in c]]))
         else:
             f.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(*xy) for xy in c]))
         feats.append(f)
@@ -230,6 +232,13 @@ class TestPointTrend(unittest.TestCase):
         # A barrier line between the central point and the northern neighbour
         barrier = memoryLayer([[(-5, 5), (5, 5)]], "linestring")
         r = self.run_case([(0, 0, 1.0), (0, 10, 2.0), (10, 0, 2.0)], self.single('inf'), [barrier])
+        self.assertEqual(r.GetUsedNeighbor(), 1)
+        self.assertAlmostEqual(r.GetAzimuth(), 90.0)
+
+    def test_barrier_polygon(self):
+        # A polygon (an island) between the central point and the northern neighbour
+        island = memoryLayer([[(-5, 4), (5, 4), (5, 6), (-5, 6), (-5, 4)]], "polygon")
+        r = self.run_case([(0, 0, 1.0), (0, 10, 2.0), (10, 0, 2.0)], self.single('inf'), [island])
         self.assertEqual(r.GetUsedNeighbor(), 1)
         self.assertAlmostEqual(r.GetAzimuth(), 90.0)
 
