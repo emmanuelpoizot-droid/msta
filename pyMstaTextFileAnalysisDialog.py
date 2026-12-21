@@ -220,33 +220,33 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
     def getYName(self):
         return self.yCoordinatesIndex.getNAME()
     
-    def updateXCoord(self):
-        if self.xCoordinatesIndex.getID() == -1 or self.xCoordComboBox.currentIndex() == -1 :
-            # default initialisation
-            self.xCoordComboBox.setCurrentIndex(0)
-            self.xCoordinatesIndex.setID(0)
-            self.xCoordinatesIndex.setNAME(self.xCoordComboBox.currentText())
-            # Check standard coordinate list names eventually to help user selecting
-            for i in range(self.xCoordComboBox.count()):
-                if self.xCoordComboBox.itemText(i).strip().lower() in XCOORDTEXT:
-                    self.xCoordComboBox.setCurrentIndex(i)
-                    self.xCoordinatesIndex.setID(i)
-                    self.xCoordinatesIndex.setNAME(self.xCoordComboBox.currentText())
-                    break
+    # Select the X and Y coordinate columns after the combo boxes are (re)filled:
+    # keep the previous choice if the column still exists, otherwise look for a
+    # usual coordinate name (x, lon, y, lat...), otherwise first and second columns.
+    def selectCoordinates(self, _previousX='', _previousY=''):
+        items = [self.xCoordComboBox.itemText(i) for i in range(self.xCoordComboBox.count())]
+        if len(items) == 0:
+            return
+        def find(_previous, _names, _default):
+            if _previous in items:
+                return items.index(_previous)
+            for i, item in enumerate(items):
+                if item.strip().strip('"').lower() in _names:
+                    return i
+            return min(_default, len(items) - 1)
+        xi = find(_previousX, XCOORDTEXT, 0)
+        yi = find(_previousY, YCOORDTEXT, 1)
+        self.xCoordComboBox.setCurrentIndex(xi)
+        self.yCoordComboBox.setCurrentIndex(yi)
+        self.xCoordinatesIndex = IDNAME(xi, items[xi])
+        self.yCoordinatesIndex = IDNAME(yi, items[yi])
 
-    def updateYCoord(self):
-        if self.yCoordinatesIndex.getID() == -1 or self.yCoordComboBox.currentIndex() == -1:
-            # default initialisation
-            self.yCoordComboBox.setCurrentIndex(0)
-            self.yCoordinatesIndex.setID(0)
-            self.yCoordinatesIndex.setNAME(self.yCoordComboBox.currentText())
-            # Check standard coordinate list names eventually to help user selecting
-            for i in range(self.yCoordComboBox.count()):
-                if self.yCoordComboBox.itemText(i).strip().lower() in YCOORDTEXT:
-                    self.yCoordComboBox.setCurrentIndex(i)
-                    self.yCoordinatesIndex.setID(i)
-                    self.yCoordinatesIndex.setNAME(self.yCoordComboBox.currentText())
-                    break
+    # OK button: X and Y must be two different columns
+    def accept(self):
+        if self.xCoordComboBox.count() > 0 and self.getXIndex() == self.getYIndex():
+            QtWidgets.QMessageBox.warning(self, "Text file analysis", 'X and Y coordinates must be different.')
+            return
+        super(pyMstaTextFileAnalysisDialog, self).accept()
 
     def sampleNameGroupToggled(self, _value):
         self.sampleNameComboBox.setEnabled(_value)
@@ -295,6 +295,9 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
                 self.variableNameList.clear()
                 currentFileLineNumber = 0
                 firstLineToTreat = True
+                coordinatesToSelect = True
+                previousX = self.xCoordComboBox.currentText()
+                previousY = self.yCoordComboBox.currentText()
                 self.xCoordComboBox.clear()
                 self.yCoordComboBox.clear()
                 self.sampleNameComboBox.clear()
@@ -343,8 +346,9 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
                             self.yCoordComboBox.addItem(f'V{i+1}')
                             self.sampleNameComboBox.addItem(f'V{i+1}')
                             self.variableNameList.append(IDNAME(i,f'V{i+1}'))
-                    self.updateXCoord()
-                    self.updateYCoord()
+                    if coordinatesToSelect:
+                        coordinatesToSelect = False
+                        self.selectCoordinates(previousX, previousY)
                     self.tableAnalysisResult.insertRow(self.tableAnalysisResult.rowCount())
                     # Check for the number of fields, it must be the same all along the file
                     if len(fields) != self.tableAnalysisResult.columnCount():
@@ -381,7 +385,7 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
                 if idname.getNAME() == self.getSampleName():
                     self.variableNameList.pop(self.variableNameList.index(idname))
         if self.getXIndex() == self.getYIndex():
-            QtWidgets.QMessageBox.critical(self, "Text file analysis", 'X and Y ccordinates must be different.')
+            QtWidgets.QMessageBox.critical(self, "Text file analysis", 'X and Y coordinates must be different.')
             return retListCoordsIds, retListCoordsNames, retListVarIds, retListVarNames
         for idname in self.variableNameList:
             if idname.getID() != self.getXIndex() and idname.getID() != self.getYIndex():
