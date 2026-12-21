@@ -210,9 +210,6 @@
      </item>
      <item row="0" column="6">
       <widget class="QCheckBox" name="checkBoxCommaSeparator">
-       <property name="enabled">
-        <bool>false</bool>
-       </property>
        <property name="text">
         <string>Comma decimal separator</string>
        </property>
