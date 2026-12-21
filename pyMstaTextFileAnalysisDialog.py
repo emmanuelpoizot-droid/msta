@@ -2,6 +2,7 @@
 
 from .ui_msta_text_file_analysis import Ui_msta_text_file_analysis
 from qgis.PyQt import QtGui, QtWidgets
+import numpy as np
 
 XCOORDTEXT = ["x", "lon", "long", "longitude", "coordx", "xx", "xcoord"]
 YCOORDTEXT = ["y", "lat", "latitude", "coordy", "yy", "ycoord"]
@@ -34,6 +35,34 @@ def readDataLines(_fileName, _separator, _skip=0, _decimalSeparator='.', _header
                 line = line.replace(',', '.')
             lines.append(line)
     return lines
+
+# Values read as missing (NaN) in a data file, in addition to the empty field
+MISSINGVALUES = ("na", "nan", "null", "n/a", "-")
+
+# -------------------------------------------------------
+# Convert the data lines (from readDataLines) into a float array
+# (number of lines, number of columns) for the columns _colIds.
+# Missing values (empty field, NA, NaN...) are read as NaN.
+# Raise ValueError if a value is not a number or a line has too few fields.
+def parseDataLines(_lines, _separator, _colIds, _header=False):
+    values = np.full((max(len(_lines) - (1 if _header else 0), 0), len(_colIds)), np.nan)
+    row = 0
+    for number, line in enumerate(_lines):
+        if _header and number == 0:
+            continue
+        fields = line.strip().split(_separator)
+        for col, colId in enumerate(_colIds):
+            if colId >= len(fields):
+                raise ValueError(f"Data line {number+1} has only {len(fields)} field(s): {line}")
+            field = fields[colId].strip().strip('"').strip("'").strip()
+            if field == "" or field.lower() in MISSINGVALUES:
+                continue
+            try:
+                values[row, col] = float(field)
+            except ValueError:
+                raise ValueError(f"Data line {number+1}: '{field}' is not a number")
+        row += 1
+    return values
 
 class IDNAME(object):
     def __init__(self, _id, _name):
@@ -248,6 +277,10 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
 
     # Return the data lines of the file (header included if any),
     # after the lines to skip and without the empty lines
+    # Return the values of the columns _colIds as a float array (missing values: NaN)
+    def getDataValues(self, _colIds):
+        return parseDataLines(self.getDataLines(), self.currentSeparator, _colIds, self.firstLineAsHeader)
+
     def getDataLines(self):
         return readDataLines(self.fileName, self.currentSeparator, self.numberLineToSkip,
                              self.decimalSeparator, self.firstLineAsHeader)

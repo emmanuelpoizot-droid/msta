@@ -594,6 +594,16 @@
         <translation>Y</translation>
     </message>
     <message>
+        <location filename="../ui_msta_text_file_analysis.ui" line="373" />
+        <source>Samples with a missing value (empty, NA, NaN...) in one of the variables are not imported</source>
+        <translation>Les échantillons ayant une valeur manquante (vide, NA, NaN...) pour une des variables ne sont pas importés</translation>
+    </message>
+    <message>
+        <location filename="../ui_msta_text_file_analysis.ui" line="376" />
+        <source>Remove lines with missing values (NA)</source>
+        <translation>Supprimer les lignes avec valeurs manquantes (NA)</translation>
+    </message>
+    <message>
         <location filename="../ui_msta_text_file_analysis.ui" line="306" />
         <source>Sample name field</source>
         <translation>Champ du nom d'échantillon</translation>
