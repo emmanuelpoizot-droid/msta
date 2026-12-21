@@ -273,7 +273,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>X field</string>
+     <string>X</string>
     </property>
    </widget>
    <widget class="QLabel" name="label_4">
@@ -286,7 +286,7 @@
      </rect>
     </property>
     <property name="text">
-     <string>Y field</string>
+     <string>Y</string>
     </property>
    </widget>
   </widget>

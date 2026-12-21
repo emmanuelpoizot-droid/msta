@@ -585,13 +585,13 @@
     </message>
     <message>
         <location filename="../ui_msta_text_file_analysis.ui" line="276" />
-        <source>X field</source>
-        <translation>Champ X</translation>
+        <source>X</source>
+        <translation>X</translation>
     </message>
     <message>
         <location filename="../ui_msta_text_file_analysis.ui" line="289" />
-        <source>Y field</source>
-        <translation>Champ Y</translation>
+        <source>Y</source>
+        <translation>Y</translation>
     </message>
     <message>
         <location filename="../ui_msta_text_file_analysis.ui" line="306" />
