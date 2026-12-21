@@ -38,7 +38,14 @@ Conventions
 
 import json
 import numpy as np
-from scipy.optimize import least_squares
+
+
+def least_squares(*args, **kwargs):
+    """scipy.optimize.least_squares, imported when a model is fitted: the models themselves
+    (used by the variogram weighting of the trend computation) only need numpy."""
+    from scipy.optimize import least_squares as ls
+    return ls(*args, **kwargs)
+
 
 MODELS = ("spherical", "exponential", "gaussian")
 
@@ -284,6 +291,31 @@ class VariogramModel:
     def __call__(self, h, azimuth=None):
         return model_values(self.model, h, self.nugget, self.sill, self.range_in(azimuth))
 
+    def correlation(self, h, azimuth=None):
+        """Spatial correlation 1 - gamma(h) / sill, in [0, 1], used to weight the trend vectors.
+
+        With a geometric anisotropy, ``azimuth`` (geographic, degrees) is the direction of the
+        pair: the model is evaluated with the range of that direction, which is the same as the
+        isotropic model at the reduced distance h * range_major / range(azimuth).
+        It is 1 at h = 0, 1 - nugget / sill just after the origin and (about) 0 beyond the range.
+        """
+        if self.sill <= 0:
+            return np.zeros_like(np.asarray(h, dtype=float))
+        return np.clip(1.0 - self(h, azimuth) / self.sill, 0.0, 1.0)
+
+    @classmethod
+    def from_dict(cls, d):
+        """Model from the dictionary of as_dict() (configuration file)."""
+        if d.get("model") not in MODELS:
+            raise ValueError(f"Unknown variogram model: {d.get('model')}")
+        nugget = float(d.get("nugget", 0.0))
+        m = cls(d["model"], nugget, float(d["sill"]), float(d["range_major"]),
+                float(d.get("range_minor", d["range_major"])), float(d.get("azimuth_major", 0.0)),
+                bool(d.get("use_nugget", nugget > 0.0)))
+        if m.sill <= 0 or m.range_major <= 0 or m.range_minor <= 0 or m.nugget < 0 or m.nugget > m.sill:
+            raise ValueError(f"Invalid variogram model: {d}")
+        return m
+
     def is_pure_nugget(self, threshold=0.05):
         """True when the structured part is negligible (no spatial structure):
         the range is then meaningless."""
@@ -307,7 +339,8 @@ class VariogramModel:
                 "range_major": self.range_major,
                 "range_minor": self.range_minor,
                 "azimuth_major": self.azimuth,
-                "anisotropy_ratio": self.anisotropy_ratio()}
+                "anisotropy_ratio": self.anisotropy_ratio(),
+                "use_nugget": bool(self.use_nugget)}
 
     def __repr__(self):
         txt = (f"{self.model} model: nugget = {self.nugget:.4g}, sill = {self.sill:.4g}, ")

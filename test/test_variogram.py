@@ -54,6 +54,24 @@ class TestVariogram(unittest.TestCase):
         self.assertAlmostEqual(float(mv.anisotropic_range(120.0, 500, 100, 30.0)), 100)
         self.assertAlmostEqual(float(mv.anisotropic_range(210.0, 500, 100, 30.0)), 500)
 
+    def test_correlation_weight(self):
+        m = mv.VariogramModel("spherical", 0.2, 1.0, 100.0)
+        w = m.correlation(np.array([0.0, 50.0, 100.0, 200.0]))
+        np.testing.assert_allclose(w, [1.0, 1.0 - (0.2 + 0.8 * 0.6875), 0.0, 0.0])
+        # geometric anisotropy: same weight at the same reduced distance
+        a = mv.VariogramModel("exponential", 0.0, 2.0, 500.0, 100.0, 30.0)
+        self.assertAlmostEqual(float(a.correlation(250.0, 30.0)), float(a.correlation(50.0, 120.0)))
+        self.assertAlmostEqual(float(a.correlation(250.0, 210.0)), np.exp(-1.5))
+        self.assertGreater(float(a.correlation(100.0, 30.0)), float(a.correlation(100.0, 120.0)))
+        # round trip through the configuration dictionary
+        b = mv.VariogramModel.from_dict(a.as_dict())
+        self.assertEqual((b.model, b.nugget, b.sill, b.range_major, b.range_minor, b.azimuth),
+                         (a.model, a.nugget, a.sill, a.range_major, a.range_minor, a.azimuth))
+        with self.assertRaises(ValueError):
+            mv.VariogramModel.from_dict({"model": "cubic", "sill": 1.0, "range_major": 1.0})
+        with self.assertRaises(ValueError):
+            mv.VariogramModel.from_dict({"model": "spherical", "nugget": 2.0, "sill": 1.0, "range_major": 1.0})
+
     def test_experimental_by_hand(self):
         # 3 points on a north-south line, 10 m apart
         x = np.array([0.0, 0.0, 0.0])

@@ -46,7 +46,10 @@ UPDATEDB = {'varalias' : 0,
             'vartrend' : 3,
             'varsearch' : 4}
 
-# Distance weighting of the trend vectors: name -> exponent p, each vector is (unit vector) / D**p
-WEIGHTING = {'1/D': 1, '1/D2': 2, 'none': 0}
-WEIGHTING_LABEL = {'1/D': '1/D', '1/D2': '1/D²', 'none': 'None (unit vectors)'}
+# Distance weighting of the trend vectors: name -> exponent p, each vector is (unit vector) / D**p.
+# 'variogram': no exponent, each variable is weighted by the correlation 1 - gamma(h)/sill of its own
+# variogram model (geometric anisotropy taken into account), see mstaCoreClass.computePointTrend
+WEIGHTING = {'1/D': 1, '1/D2': 2, 'none': 0, 'variogram': None}
+WEIGHTING_LABEL = {'1/D': '1/D', '1/D2': '1/D²', 'none': 'None (unit vectors)',
+                   'variogram': 'Variogram models (per variable)'}
 DEFAULT_WEIGHTING = '1/D'

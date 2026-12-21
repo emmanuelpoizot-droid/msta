@@ -32,11 +32,12 @@ class mstaComputeTask(QgsTask):
         task.results: {point ID: mstaResults}
         task.pValues: {point ID: p-value} of the permutation test (empty if _permutations = 0)
     _weighting: distance weighting (cfg.WEIGHTING), _permutations: number of permutations of the
-    significance test (0: no test), _seed: seed of the random generator (None: random, see task.seed)
+    significance test (0: no test), _seed: seed of the random generator (None: random, see task.seed),
+    _variograms: {variable name: VariogramModel} for the 'variogram' weighting
     """
 
     def __init__(self, _points, _context, _expression, _variables, _onFinished=None,
-                 _weighting=cfg.DEFAULT_WEIGHTING, _permutations=0, _seed=None):
+                 _weighting=cfg.DEFAULT_WEIGHTING, _permutations=0, _seed=None, _variograms=None):
         super().__init__("MSTA trend computation", QgsTask.Flag.CanCancel)
         self.points = _points
         self.context = _context
@@ -44,6 +45,7 @@ class mstaComputeTask(QgsTask):
         self.variables = _variables
         self.onFinished = _onFinished
         self.weighting = _weighting
+        self.variograms = dict(_variograms or {})
         self.permutations = int(_permutations)
         self.seed = int(_seed) if _seed is not None else int(np.random.SeedSequence().entropy % (2 ** 31))
         self.results = dict()
@@ -53,7 +55,8 @@ class mstaComputeTask(QgsTask):
     def run(self):
         try:
             out = runComputation(self.points, self.context, self.expression, self.variables, self.weighting,
-                                 self.permutations, self.seed, self.setProgress, self.isCanceled)
+                                 self.permutations, self.seed, self.setProgress, self.isCanceled,
+                                 self.variograms)
             if out is None:  # cancelled
                 return False
             self.results, self.pValues = out

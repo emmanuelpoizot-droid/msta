@@ -562,6 +562,18 @@ class mstaTrendCase():
             test = False
         return (True, [self.getTrendName()]) if test else (False, [])
 
+    # Same as compute(), with the weight of the couple for this trend case: (test, names, weight).
+    # _weights: {variable name: weight of the couple for this variable} (variogram weighting), or None
+    # (weight 1). The weight of a trend case is the one of its variable (the smallest of its two
+    # variables if they differ); it is 0 when the test is False.
+    def computeWeighted(self, centralPoint, neighborPoint, surroundingDict, _weights=None):
+        test, names = self.compute(centralPoint, neighborPoint, surroundingDict)
+        if not test:
+            return False, [], 0.0
+        if _weights is None:
+            return True, names, 1.0
+        return True, names, min(_weights[self.getLeftVar().getName()], _weights[self.getRightVar().getName()])
+
 #############################################################################
 ## class mstaComposedTrendCase: manage trend case                          ##
 #############################################################################
@@ -801,24 +813,38 @@ class mstaComposedTrendCase():
     #   AND -> names of both sides, OR -> names of the True side(s), XOR -> name of the only True side
     # A GSTA trend case is an indivisible unit: its name is its GSTA code (e.g. FB-)
     def compute(self, centralPoint, neighborPoint, surroudingDict):
-        testValue, names = self.getFirstTrend().compute(centralPoint, neighborPoint, surroudingDict)
+        testValue, names, _ = self.computeWeighted(centralPoint, neighborPoint, surroudingDict)
+        return testValue, names
+
+    # Same as compute(), with the weight of the couple: (test, names, weight).
+    # _weights: {variable name: weight of the couple for this variable} (variogram weighting), or None
+    # (weight 1). Each variable is weighted separately, then the weights follow the logical operands:
+    #   AND -> smallest weight of the two sides (a GSTA case is only as reliable as its least
+    #          correlated variable), OR -> largest weight of the True side(s), XOR -> weight of the True side
+    def computeWeighted(self, centralPoint, neighborPoint, surroudingDict, _weights=None):
+        testValue, names, weight = self.getFirstTrend().computeWeighted(centralPoint, neighborPoint,
+                                                                        surroudingDict, _weights)
         for op in self.operandList:
             opSettings = op.getOperandSettings()
-            test, rightNames = self.getTrendByID(opSettings[2]).compute(centralPoint, neighborPoint, surroudingDict)
+            test, rightNames, rightWeight = self.getTrendByID(opSettings[2]).computeWeighted(
+                centralPoint, neighborPoint, surroudingDict, _weights)
             if opSettings[0] == cfg.OPERAND['et']:
                 names = names + rightNames if (testValue and test) else []
+                weight = min(weight, rightWeight) if (testValue and test) else 0.0
                 testValue = testValue and test
             elif opSettings[0] == cfg.OPERAND['ou']:
                 names = names + rightNames  # names of a False side are already empty
+                weight = max(weight, rightWeight)  # weight of a False side is 0
                 testValue = testValue or test
             elif opSettings[0] == cfg.OPERAND['xou']:
                 names = names + rightNames if (testValue != test) else []  # only one side is True
+                weight = max(weight, rightWeight) if (testValue != test) else 0.0
                 testValue = testValue != test
         if not testValue:
-            return False, []
+            return False, [], 0.0
         if self.isGSTATrend():
-            return True, [self.getTrendName()]
-        return True, names
+            return True, [self.getTrendName()], weight
+        return True, names, weight
 
 #############################################################################
 ## class mstaOperand: manage trend case                                    ##
@@ -1180,27 +1206,54 @@ def findNeighbours(_point, _context, _variables, _pointsByID=None, _barriers=())
     return neighbours, surroundingDict
 
 
+# Variogram models of the variables used by _expression, for the 'variogram' weighting.
+# _variograms: {variable name: mstaVariogram.VariogramModel}. Raise ValueError if one is missing.
+def checkVariograms(_expression, _variograms):
+    names = [v.getName() for v in getExpressionVariables(_expression)]
+    missing = [n for n in names if not _variograms or n not in _variograms]
+    if missing:
+        raise ValueError("No variogram model for the variable(s): " + ", ".join(missing)
+                         + ". Fit a model in the variographic analysis and use it for the weighting.")
+    return {n: _variograms[n] for n in names}
+
+
 # Compute the trend vectors from _point towards its _neighbours for which _expression is True.
-# Each vector is a unit vector towards the neighbour divided by D**p, p given by _weighting
-# (cfg.WEIGHTING: '1/D' -> p = 1 (default), '1/D2' -> p = 2, 'none' -> p = 0, unit vectors).
+# Each vector is a unit vector towards the neighbour multiplied by a weight given by _weighting:
+#   '1/D' -> 1/D (default), '1/D2' -> 1/D², 'none' -> 1 (unit vectors),
+#   'variogram' -> each variable v is weighted separately by the correlation 1 - gamma_v(h)/sill_v of
+#                  its own variogram model (_variograms: {variable name: VariogramModel}), evaluated
+#                  with the range of the direction of the couple (geometric anisotropy). The weights
+#                  are then combined following the expression (see mstaComposedTrendCase.computeWeighted).
+#                  A couple with a weight 0 (beyond the range) gives no vector.
 # Return a mstaResults (GetAzimuth(), GetResultantModule(), GetTrendText()...)
-def computePointTrend(_point, _neighbours, _surroundingDict, _expression, _weighting=cfg.DEFAULT_WEIGHTING):
+def computePointTrend(_point, _neighbours, _surroundingDict, _expression, _weighting=cfg.DEFAULT_WEIGHTING,
+                      _variograms=None):
     if _weighting not in cfg.WEIGHTING:
         raise ValueError(f'Invalid argument: _weighting in {list(cfg.WEIGHTING)}')
+    useVariogram = _weighting == 'variogram'
+    if useVariogram:
+        models = checkVariograms(_expression, _variograms)
     exponent = cfg.WEIGHTING[_weighting]
     result = mstaResults(_point.getID())
     count = 0
     for nbp in _neighbours:
-        res, names = _expression.compute(_point, nbp, _surroundingDict)
-        if not res:
-            continue
         D = float(np.sqrt(_point.distanceSquared(nbp)))
         if D == 0.0:  # Sample at the same location: no direction, skipped
             continue
         # QgsPoint.azimuth() is measured clockwise from north:
         # East component = sin(azimuth), North component = cos(azimuth)
-        azimuth = np.radians(_point.azimuth(nbp))
-        weight = 1.0 / D ** exponent
+        azimuthDeg = _point.azimuth(nbp)
+        if useVariogram:
+            weights = {n: float(m.correlation(D, azimuthDeg)) for n, m in models.items()}
+            res, names, weight = _expression.computeWeighted(_point, nbp, _surroundingDict, weights)
+            if not res or weight <= 0.0:
+                continue
+        else:
+            res, names = _expression.compute(_point, nbp, _surroundingDict)
+            if not res:
+                continue
+            weight = 1.0 / D ** exponent
+        azimuth = np.radians(azimuthDeg)
         E = float(np.sin(azimuth) * weight)
         N = float(np.cos(azimuth) * weight)
         result.SetDistance(D)
@@ -1229,7 +1282,7 @@ def permutedPoint(_point, _source):
 #   _observed: {point ID: observed module}; _rng: numpy Generator; _progress(fraction) and
 #   _isCanceled() are optional callbacks. Return {point ID: p-value}, or None if cancelled.
 def permutationTest(_points, _neighbourIDs, _expression, _observed, _permutations, _rng,
-                    _weighting=cfg.DEFAULT_WEIGHTING, _progress=None, _isCanceled=None):
+                    _weighting=cfg.DEFAULT_WEIGHTING, _progress=None, _isCanceled=None, _variograms=None):
     n = len(_points)
     exceed = {p.getID(): 0 for p in _points}
     for k in range(_permutations):
@@ -1242,7 +1295,8 @@ def permutationTest(_points, _neighbourIDs, _expression, _observed, _permutation
             neighbours = [shadow[i] for i in _neighbourIDs.get(pid, [])]
             module = 0.0
             if neighbours:
-                module = computePointTrend(shadow[pid], neighbours, {}, _expression, _weighting).GetResultantModule()
+                module = computePointTrend(shadow[pid], neighbours, {}, _expression, _weighting,
+                                           _variograms).GetResultantModule()
             # relative tolerance: a permutation giving the same module counts as "as extreme"
             if module >= _observed[pid] * (1.0 - 1e-9):
                 exceed[pid] += 1
@@ -1254,10 +1308,13 @@ def permutationTest(_points, _neighbourIDs, _expression, _observed, _permutation
 # Full computation: trend vector at each point, then the optional permutation test.
 #   _context: mstaSearchContext of the points; _variables: variables of the expression
 #   _progress(percent) and _isCanceled() are optional callbacks.
+#   _variograms: {variable name: VariogramModel}, needed by the 'variogram' weighting.
 # Return (results {point ID: mstaResults}, pValues {point ID: p-value}, empty if no test),
 # or None if cancelled.
 def runComputation(_points, _context, _expression, _variables, _weighting=cfg.DEFAULT_WEIGHTING,
-                   _permutations=0, _seed=None, _progress=None, _isCanceled=None):
+                   _permutations=0, _seed=None, _progress=None, _isCanceled=None, _variograms=None):
+    if _weighting == 'variogram':
+        _variograms = checkVariograms(_expression, _variograms)  # before any computation
     n = len(_points)
     # Share of the progress of the first step (the permutations take the rest)
     share = 100.0 / (1 + _permutations) if _permutations > 0 else 100.0
@@ -1267,7 +1324,8 @@ def runComputation(_points, _context, _expression, _variables, _weighting=cfg.DE
             return None
         neighbours, surroundingDict = findNeighbours(point, _context, _variables)
         neighbourIDs[point.getID()] = [p.getID() for p in neighbours]
-        results[point.getID()] = computePointTrend(point, neighbours, surroundingDict, _expression, _weighting)
+        results[point.getID()] = computePointTrend(point, neighbours, surroundingDict, _expression, _weighting,
+                                                  _variograms)
         if _progress is not None:
             _progress(share * (i + 1) / n)
     pValues = dict()
@@ -1276,7 +1334,7 @@ def runComputation(_points, _context, _expression, _variables, _weighting=cfg.DE
         pValues = permutationTest(_points, neighbourIDs, _expression, observed, _permutations,
                                   np.random.default_rng(_seed), _weighting,
                                   None if _progress is None else (lambda f: _progress(share + (100.0 - share) * f)),
-                                  _isCanceled)
+                                  _isCanceled, _variograms)
         if pValues is None:
             return None
     return results, pValues

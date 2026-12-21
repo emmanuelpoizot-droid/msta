@@ -366,5 +366,86 @@ class TestWeightingAndSignificance(unittest.TestCase):
         self.assertEqual(p[3], 1.0)
 
 
+class TestVariogramWeighting(unittest.TestCase):
+    """Each variable is weighted by 1 - gamma(h)/sill of its own model (geometric anisotropy)."""
+
+    def setUp(self):
+        self.vm = importlib.import_module(f"{_pkg}.mstaVariogram")
+        self.M = variable("M", 0.0)
+        self.S = variable("S", 0.0)
+
+    def model(self, a_major, a_minor=None, azimuth=0.0, nugget=0.0):
+        return self.vm.VariogramModel("spherical", nugget, 1.0, a_major, a_minor, azimuth)
+
+    def test_isotropic(self):
+        expr = core.mstaComposedTrendCase(core.mstaTrendCase(self.M, 'inf'))
+        c = point(1, 0, 0, M=1.0)
+        nb = [point(2, 0, 10, M=2.0), point(3, 50, 0, M=2.0), point(4, 0, -200, M=2.0)]
+        r = core.computePointTrend(c, nb, {}, expr, 'variogram', {"M": self.model(100.0)})
+        w10 = 1 - (1.5 * 0.1 - 0.5 * 0.1 ** 3)
+        w50 = 1 - (1.5 * 0.5 - 0.5 * 0.5 ** 3)
+        self.assertAlmostEqual(r.GetNorthing(), w10)
+        self.assertAlmostEqual(r.GetEasting(), w50)
+        self.assertEqual(r.GetUsedNeighbor(), 2)  # beyond the range: weight 0, no vector
+        with self.assertRaises(ValueError):       # no model for M
+            core.computePointTrend(c, nb, {}, expr, 'variogram', {"S": self.model(100.0)})
+
+    def test_geometric_anisotropy(self):
+        # major range 100 along the N-S axis, minor range 20 along E-W
+        expr = core.mstaComposedTrendCase(core.mstaTrendCase(self.M, 'inf'))
+        models = {"M": self.model(100.0, 20.0, 0.0)}
+        c = point(1, 0, 0, M=1.0)
+        nb = [point(2, 0, 10, M=2.0), point(3, 2, 0, M=2.0), point(4, 30, 0, M=2.0)]
+        r = core.computePointTrend(c, nb, {}, expr, 'variogram', models)
+        # 10 m along the major axis and 2 m along the minor axis: same reduced distance, same weight
+        self.assertAlmostEqual(r.GetNorthing(), r.GetEasting())
+        self.assertEqual(r.GetUsedNeighbor(), 2)  # 30 m East is beyond the minor range
+        self.assertAlmostEqual(r.GetAzimuth(), 45.0)
+        # rotated model (major axis towards the East): the East neighbours weigh more
+        r = core.computePointTrend(c, nb, {}, expr, 'variogram', {"M": self.model(100.0, 20.0, 90.0)})
+        self.assertGreater(r.GetEasting(), r.GetNorthing())
+        self.assertEqual(r.GetUsedNeighbor(), 3)
+
+    def test_separate_weights_and_or(self):
+        c = point(1, 0, 0, M=1.0, S=1.0)
+        nb = [point(2, 0, 10, M=2.0, S=2.0)]
+        models = {"M": self.model(100.0), "S": self.model(20.0)}
+        wM = float(models["M"].correlation(10.0))
+        wS = float(models["S"].correlation(10.0))
+        self.assertGreater(wM, wS)
+        tM, tS = core.mstaTrendCase(self.M, 'inf'), core.mstaTrendCase(self.S, 'inf')
+        # AND: the smallest weight of the two variables
+        expr = core.mstaComposedTrendCase(tM)
+        expr.addTrendCase(tS)
+        expr.addOperand(core.mstaOperand(cfg.OPERAND['et'], tM.getID(), tS.getID(), 0))
+        r = core.computePointTrend(c, nb, {}, expr, 'variogram', models)
+        self.assertAlmostEqual(r.GetResultantModule(), wS)
+        # OR with only M true: the weight of M
+        tM2, tS2 = core.mstaTrendCase(self.M, 'inf'), core.mstaTrendCase(self.S, 'sup')
+        expr = core.mstaComposedTrendCase(tM2)
+        expr.addTrendCase(tS2)
+        expr.addOperand(core.mstaOperand(cfg.OPERAND['ou'], tM2.getID(), tS2.getID(), 0))
+        r = core.computePointTrend(c, nb, {}, expr, 'variogram', models)
+        self.assertAlmostEqual(r.GetResultantModule(), wM)
+        self.assertEqual(r.GetTrendText(), "M < M")
+        # the other weightings are unchanged by the models
+        r = core.computePointTrend(c, nb, {}, expr, '1/D', models)
+        self.assertAlmostEqual(r.GetResultantModule(), 0.1)
+
+    def test_run_computation_and_permutations(self):
+        expr = core.mstaComposedTrendCase(core.mstaTrendCase(self.M, 'inf'))
+        self.M.setSearch(25.0, 25.0, 0.0)
+        pts = [point(i * 7 + j + 1, j * 10.0, i * 10.0, M=float(i + j)) for i in range(7) for j in range(7)]
+        ctx = core.mstaSearchContext(pts)
+        models = {"M": self.model(40.0, 20.0, 45.0, nugget=0.1)}
+        results, p = core.runComputation(pts, ctx, expr, core.getExpressionVariables(expr), 'variogram',
+                                         49, 2, _variograms=models)
+        centre = 7 * 3 + 3 + 1
+        self.assertAlmostEqual(results[centre].GetAzimuth(), 45.0)
+        self.assertLessEqual(p[centre], 0.05)
+        with self.assertRaises(ValueError):
+            core.runComputation(pts, ctx, expr, core.getExpressionVariables(expr), 'variogram')
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -48,7 +48,7 @@ class TestProcessing(unittest.TestCase):
         vl.dataProvider().addFeatures(feats)
         return vl
 
-    def config(self, tmp, options=None):
+    def config(self, tmp, options=None, variograms=None):
         conf = {"format": mstaConfig.CONFIG_FORMAT, "version": 1,
                 "variables": [{"name": "M", "alias": "M", "unit": "%", "range": 0.0, "dg": 12.0,
                                "search": {"major": 12.0, "minor": 12.0, "direction": 0.0}}],
@@ -58,6 +58,8 @@ class TestProcessing(unittest.TestCase):
                                "trends": [{"type": "simple", "id": 1, "left": "M", "right": "M", "comp": "inf"}],
                                "operands": []},
                 "barriers": [], "options": options or {}}
+        if variograms is not None:
+            conf["variograms"] = variograms
         fileName = os.path.join(tmp, "conf.json")
         with open(fileName, "w") as f:
             json.dump(conf, f)
@@ -100,6 +102,27 @@ class TestProcessing(unittest.TestCase):
                                      "PERMUTATIONS": 0, "OUTPUT": "memory:"})
             self.assertAlmostEqual(feats[1000]["Module"], 1.0)
             self.assertFalse(feats[0]["PValue"])
+
+
+    def test_variogram_weighting(self):
+        # Spherical model, range 20 m along N-S and 10 m along E-W: weight 1 - (1.5 r - 0.5 r^3)
+        model = {"model": "spherical", "nugget": 0.0, "sill": 1.0, "range_major": 20.0,
+                 "range_minor": 10.0, "azimuth_major": 0.0}
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = self.config(tmp, {"weighting": "variogram"}, {"M": model})
+            feats, _ = self.run_alg({"INPUT": self.layer(), "CONFIG": conf, "OUTPUT": "memory:"})
+            # (0, 0): neighbour 10 m North (r = 0.5) and 10 m East (r = 1, weight 0)
+            self.assertAlmostEqual(feats[0]["Module"], 1 - (0.75 - 0.0625))
+            self.assertAlmostEqual(feats[0]["Angle_1"], 0.0)
+            self.assertEqual(feats[0]["Neigh"], 1)
+            # No model in the configuration: error
+            conf = self.config(tmp, {"weighting": "variogram"})
+            alg = QgsApplication.processingRegistry().createAlgorithmById("msta:trendanalysis")
+            context = QgsProcessingContext()
+            context.setProject(QgsProject.instance())
+            _, ok = alg.run({"INPUT": self.layer(), "CONFIG": conf, "OUTPUT": "memory:"}, context,
+                            QgsProcessingFeedback())
+            self.assertFalse(ok)
 
 
 if __name__ == "__main__":

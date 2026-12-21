@@ -18,7 +18,7 @@
 
 A configuration holds everything the user sets after loading a data set:
 variables (alias, unit, +/- range, search ellipse), selected variables, trend cases,
-expression and barrier layers. The data themselves are not saved: a configuration
+expression, barrier layers and variogram models (variogram weighting). The data themselves are not saved: a configuration
 is loaded on a data set which has the same variable names.
 """
 import json
@@ -30,6 +30,7 @@ from qgis.core import (Qgis, QgsField, QgsProject, QgsMarkerSymbol, QgsSvgMarker
 
 from .mstaCoreClass import mstaTrendCase, mstaComposedTrendCase, mstaOperand
 from . import config as cfg
+from .mstaVariogram import VariogramModel
 
 CONFIG_FORMAT = "MSTA configuration"
 CONFIG_VERSION = 1
@@ -124,7 +125,7 @@ def trendFromDict(_d, _variables):
 
 #############################################################################
 # Whole configuration
-def configToDict(_variables, _selected, _trends, _expression, _barriers, _options=None):
+def configToDict(_variables, _selected, _trends, _expression, _barriers, _options=None, _variograms=None):
     return {"format": CONFIG_FORMAT,
             "version": CONFIG_VERSION,
             "variables": [variableToDict(v) for v in _variables],
@@ -132,7 +133,13 @@ def configToDict(_variables, _selected, _trends, _expression, _barriers, _option
             "trends": [trendToDict(t) for t in _trends],
             "expression": trendToDict(_expression),
             "barriers": [{"id": l.id(), "name": l.name(), "source": l.source()} for l in _barriers],
-            "options": dict(_options or {})}
+            "options": dict(_options or {}),
+            "variograms": {name: m.as_dict() for name, m in (_variograms or {}).items()}}
+
+
+# Variogram models of a configuration: {variable name: VariogramModel} (ValueError if invalid)
+def variogramsFromConfig(_config):
+    return {name: VariogramModel.from_dict(d) for name, d in _config.get("variograms", {}).items()}
 
 
 def saveConfig(_fileName, _configDict):

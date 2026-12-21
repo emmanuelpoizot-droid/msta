@@ -42,7 +42,7 @@ from .pyMstaTextFileAnalysisDialog import pyMstaTextFileAnalysisDialog
 from .mstaCoreClass import mstaPoint as mp
 from .mstaCoreClass import mstaVariable as mv
 from .mstaCoreClass import mstaTrendCase, mstaComposedTrendCase, mstaOperand, mstaResults
-from .mstaCoreClass import getExpressionVariables, mstaSearchContext
+from .mstaCoreClass import getExpressionVariables, mstaSearchContext, checkVariograms
 from .mstaComputeTask import mstaComputeTask
 from . import mstaConfig
 from .mstaUtilsClass import *
@@ -187,6 +187,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.temporaryLayer = ""
         self.barrierListLayers = list()
         self.computeTask = None  # Background computation in progress
+        # Variogram models used by the 'variogram' weighting: {variable name: mstaVariogram.VariogramModel}
+        self.variogramModels = dict()
 
     # Cancel a running computation when the window is closed
     def closeEvent(self, _event):
@@ -372,7 +374,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         return mstaConfig.configToDict(self.theVariablesObject, self.selectedVariableNames, self.theTrendsList,
                                        self.theExpressionObject, self.barrierListLayers,
                                        {"weighting": self.GetWeighting(), "permutations": self.permutations,
-                                        "seed": self.randomSeed})
+                                        "seed": self.randomSeed},
+                                       self.variogramModels)
 
     @pyqtSlot(bool)
     def SaveConfiguration(self):
@@ -427,6 +430,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             raise ValueError(f"Unknown distance weighting: {weighting}")
         permutations = int(options.get("permutations", 0))
         seed = options.get("seed")
+        variograms = {n: m for n, m in mstaConfig.variogramsFromConfig(_config).items() if n in variables}
         barriers, missing = mstaConfig.findBarrierLayers(_config.get("barriers", []))
         if missing:
             messages.append(f"Barrier layers not found in the project: {', '.join(missing)}")
@@ -440,6 +444,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.theExpressionObject = expression
         self.barrierListLayers = barriers
         self.SetWeighting(weighting)
+        self.variogramModels = variograms
         self.permutations = max(0, permutations)
         self.randomSeed = None if seed is None else int(seed)
         self.actionSetGSTATrend.setEnabled(any(v.getAlias() in ("Mean", "Sorting", "Skewness")
@@ -447,7 +452,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         self.computeMSTA.setEnabled(len(trends) > 0)
         messages.append(f"{len(self.selectedVariableNames)} selected variable(s), {len(trends)} trend case(s), "
                         f"expression: {expression.__str__() or 'none'}, {len(barriers)} barrier layer(s), "
-                        f"weighting: {cfg.WEIGHTING_LABEL[weighting]}, permutations: {self.permutations}")
+                        f"weighting: {cfg.WEIGHTING_LABEL[weighting]}, permutations: {self.permutations}, "
+                        f"{len(variograms)} variogram model(s)")
         return messages
 
     ###############################################
@@ -679,6 +685,7 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             self.actionSaveConfig.setEnabled(False)
             self.actionLoadConfig.setEnabled(False)
             self.theExpressionObject = mstaComposedTrendCase()
+            self.variogramModels = dict()
         else:
             return
 
@@ -964,8 +971,20 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             return
         names = [v.getName() for v in self.points[0].getVariables()]
         dlg = mstaVariogramDlg(self.points, names, self.SetSearchEllipseFromVariogram,
-                               lambda text: self.updateLogViewPort(1, text), self.workingDir, self)
+                               lambda text: self.updateLogViewPort(1, text), self.workingDir, self,
+                               self.SetVariogramModel, self.variogramModels)
         dlg.exec()
+
+    ###############################################
+    # Called by the variographic analysis dialog: _model (mstaVariogram.VariogramModel) is used to weight
+    # the trend vectors of the variable _name with the 'variogram' weighting (Run menu)
+    def SetVariogramModel(self, _name, _model):
+        self.variogramModels[_name] = _model
+        text = [f"Variogram model of {_name} used for the variogram weighting: {_model}"]
+        if self.GetWeighting() != 'variogram':
+            text.append(f"Select Run > Distance weighting > {cfg.WEIGHTING_LABEL['variogram']} to use it.")
+        self.updateLogViewPort(1, text)
+        return True
 
     ###############################################
     # Called by the variographic analysis dialog to set the search ellipse of a variable
@@ -1173,13 +1192,25 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
         # the computation itself runs in a QGIS background task (see the task bar of QGIS, it can be cancelled)
         context = mstaSearchContext(self.points, self.temporaryLayer.crs(), self.barrierListLayers)
         weighting = self.GetWeighting()
+        variograms = None
+        if weighting == 'variogram':
+            try:
+                variograms = checkVariograms(self.theExpressionObject, self.variogramModels)
+            except ValueError as e:
+                QMessageBox.warning(self, "Variogram weighting", str(e))
+                return
         self.computeTask = mstaComputeTask(self.points, context, self.theExpressionObject, varsList,
-                                           self.ComputeMSTAFinished, weighting, self.permutations, self.randomSeed)
+                                           self.ComputeMSTAFinished, weighting, self.permutations, self.randomSeed,
+                                           variograms)
         # Data, variables and trends cannot be modified during the computation
         self.menuBar().setEnabled(False)
         settings = [f"Start computation... (progress in the QGIS task bar)",
                     f"Expression: {self.theExpressionObject}",
                     f"Distance weighting: {cfg.WEIGHTING_LABEL[weighting]}"]
+        for name, model in (variograms or {}).items():
+            settings.append(f"  {name}: {model}")
+            if model.is_pure_nugget():
+                settings.append(f"  Warning: the model of {name} is (almost) a pure nugget effect: its weights are close to 0.")
         if self.permutations > 0:
             settings.append(f"Significance test: {self.permutations} permutations, random seed {self.computeTask.seed}")
         self.updateLogViewPort(999, settings)

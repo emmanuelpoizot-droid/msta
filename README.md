@@ -12,11 +12,12 @@ and matplotlib (shipped with most QGIS installers).
 1. **File > Import dataset**: point layer or text/CSV file. NULL or empty values are missing values
    (never read as 0).
 2. **Variables**: alias, unit, ± tolerance and search area (circle or ellipse) of each variable.
-   **Variables > Variographic analysis** fits a variogram and sets the search ellipse.
+   **Variables > Variographic analysis** fits a variogram, sets the search ellipse and can keep the
+   model for the variogram weighting.
 3. **Trends**: trend cases (`A < B`, GSTA cases FB-, CB+...). Two values are *equal* when their
    ± tolerance intervals overlap, otherwise one is lower than the other.
 4. **Expressions > Build**: combination of the trend cases with AND, OR, XOR.
-5. **Run**: barrier layers, distance weighting (1/D, 1/D², none), significance test (number of
+5. **Run**: barrier layers, distance weighting (1/D, 1/D², none, variogram models), significance test (number of
    permutations), then **Compute**. The computation runs in a QGIS background task.
 6. Results in the temporary layer, drawn as arrows: `Angle` (azimuth of the resultant vector,
    0 = North, clockwise), `Module`, `Trends` (best trend case), `Scores`, `Neigh` and `PValue`.
@@ -25,6 +26,28 @@ and matplotlib (shipped with most QGIS installers).
 **File > Save configuration / Load configuration** keep all the settings of steps 2 to 5 in a JSON
 file. The same file is used by the Processing algorithm **MSTA > Trend analysis from a
 configuration** (graphical modeler, batch mode, `processing.run("msta:trendanalysis", {...})`).
+
+### Variogram weighting
+
+With **Run > Distance weighting > Variogram models (per variable)**, each variable is weighted
+separately by its own variogram model, instead of a function of the distance alone. In the
+variographic analysis, fit (or adjust by hand) the model of each variable of the expression, then
+click **Use the model for the variogram weighting**.
+
+* For a couple of points at distance h, the weight of the variable v is the spatial correlation
+  `w_v = 1 - γ_v(h) / sill_v`: 1 at the origin, `1 - nugget/sill` just after it, 0 beyond the range.
+* Geometric anisotropy: the model is evaluated with the range of the direction of the couple
+  (ellipse of the major and minor ranges), i.e. at the reduced distance
+  `h × range_major / range(direction)`. A neighbour along the major axis weighs more than one at the
+  same distance along the minor axis.
+* The weights then follow the expression: a simple trend case has the weight of its variable,
+  `AND` keeps the smallest weight of its two sides (a GSTA case FB- is only as reliable as its least
+  correlated parameter), `OR` the largest weight of the true side(s), `XOR` the weight of the true side.
+* A couple whose weight is 0 (beyond the range in its direction) gives no vector. A strong
+  anisotropy keeps few neighbours in the minor direction: the resultant vector then follows the
+  direction of the largest continuity, which should be kept in mind when interpreting the results.
+
+The models are saved in the configuration (`variograms`) and used by the Processing algorithm.
 
 ### Significance test
 
