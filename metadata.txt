@@ -12,11 +12,11 @@ qgisMinimumVersion=3.16
 qgisMaximumVersion=4.99
 supportsQt6=True
 description=Multi-Sediment Trend Analysis
-version=0.4.1
+version=0.5
 author=Emmanuel Poizot
 email=emmanuel.poizot@lecnam.net
 
-about=MSTA (Multi-Sediment Trend Analysis) detects sediment transport pathways from the spatial distribution of sediment parameters measured at sampling sites. It extends the classical Grain-Size Trend Analysis (GSTA, Gao and Collins) to any number of user-defined variables and trend cases: for each sample, trend vectors are computed towards its neighbours within a search area (optionally limited by barrier layers), then summed, giving the dominant transport direction (geographic azimuth) and its intensity. Optional distance weighting and Monte Carlo permutation test of the vectors. The plugin also provides descriptive statistics, data import from point layers or text/CSV files, and a variographic analysis tool (experimental and directional variograms, variogram map, model fitting and search ellipse), configurations saved in JSON and a Processing algorithm for the modeler and batch mode. Requires numpy; the variogram tool also requires scipy and matplotlib (shipped with most QGIS installers).
+about=MSTA (Multi-Sediment Trend Analysis) detects sediment transport pathways from the spatial distribution of sediment parameters measured at sampling sites. It extends the classical Grain-Size Trend Analysis (GSTA, Gao and Collins) to any number of user-defined variables and trend cases: for each sample, trend vectors are computed towards its neighbours within a search area (optionally limited by barrier layers), then summed, giving the dominant transport direction (geographic azimuth) and its intensity. Optional distance weighting (1/D, 1/D², or variogram models with geometric anisotropy) and Monte Carlo permutation test of the vectors. The plugin also provides descriptive statistics, data import from point layers or text/CSV files, and a variographic analysis tool (experimental and directional variograms, variogram map, model fitting and search ellipse), configurations saved in JSON and a Processing algorithm for the modeler and batch mode. Requires numpy; the variogram tool also requires scipy and matplotlib (shipped with most QGIS installers).
 
 tracker=https://github.com/emmanuelpoizot-droid/msta/issues
 repository=https://github.com/emmanuelpoizot-droid/msta
@@ -24,7 +24,9 @@ repository=https://github.com/emmanuelpoizot-droid/msta
 
 # Recommended items:
 
-changelog=0.4.1 Installable on QGIS 4 (qgisMaximumVersion=4.99).
+changelog=0.5 Variogram weighting: each variable of the expression is weighted by 1 - gamma(h)/sill of its own variogram model, with geometric anisotropy (range of the direction of the couple); AND keeps the smallest weight, OR the largest, XOR the weight of the true side. Models kept from the variographic analysis, saved in the configuration and used by the Processing algorithm.
+    0.4.2 Text/CSV import: empty lines ignored, NA/NaN/NULL values read as missing, option to remove the lines with missing values, comma decimal separator available again, X/Y columns detected and kept, "X" and "Y" labels.
+    0.4.1 Installable on QGIS 4 (qgisMaximumVersion=4.99).
     0.4 Trend cases use the +/- tolerance of the variables (equal when the intervals overlap). Missing values (NULL, empty cells) are ignored instead of read as 0. Optional distance weighting (1/D, 1/D², none) and Monte Carlo permutation test (PValue field). Computation in a background task, spatial indexes for neighbours and barriers (reprojected). Save/load a configuration (JSON), arrow style of the result layer, export to GeoPackage. Processing algorithm "Trend analysis from a configuration". French translation of the interface. Fixes: text fields with QGIS 3.38+/4, neighbours found by ID, arithmetic operators of the variables.
     0.3 QGIS 4 (Qt6) compatibility: qgis.PyQt imports, fully scoped Qt enums, exec() instead of exec_(), QgsField types via QMetaType. Still works with QGIS 3.16+.
     0.2 Security scan fixes: explicit argument checks instead of assert, no build artefacts in the package.
