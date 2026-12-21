@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs><marker id="m" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ffffff"/></marker><clipPath id="k"><circle cx="128" cy="128" r="120"/></clipPath></defs>
+  <circle cx="128" cy="128" r="120" fill="#589632"/>
+  <path clip-path="url(#k)" d="M0 150 C60 140 90 170 128 158 S200 140 256 152 V256 H0 Z" fill="#eee05d"/>
+  <g stroke="#ffffff" stroke-width="17" stroke-linecap="round" marker-end="url(#m)">
+    <line x1="44" y1="118" x2="76" y2="82"/><line x1="112" y1="96" x2="150" y2="78"/><line x1="178" y1="88" x2="212" y2="98"/>
+  </g>
+  <g fill="#2d4a19"><circle cx="70" cy="196" r="14"/><circle cx="122" cy="190" r="10"/><circle cx="164" cy="186" r="7"/></g>
+</svg>
