@@ -20,7 +20,8 @@
 
 Dialog of the variographic analysis: experimental variograms (omni and
 directional), variogram map, model fitting (automatic + manual) and export.
-The fitted ranges can be sent to the search ellipse of the variable.
+The fitted ranges can be sent to the search ellipse of the variable, and the
+model can be used to weight the trend vectors of the variable (variogram weighting).
 
 All directions are geographic azimuths (0 = North, clockwise).
 """
@@ -55,10 +56,13 @@ class mstaVariogramDlg(QDialog):
         search ellipse of a variable; returns True when done
     :param _logCallback: function(text) to write in the MSTA log view
     :param _workingDir: default directory of the export dialogs
+    :param _modelCallback: function(name, model) called to use the model (mstaVariogram.VariogramModel)
+        for the variogram weighting of the trend vectors of a variable; returns True when done
+    :param _models: {variable name: VariogramModel} models already used for the weighting
     """
 
     def __init__(self, _points, _variableNames, _applyCallback=None, _logCallback=None,
-                 _workingDir=None, parent=None):
+                 _workingDir=None, parent=None, _modelCallback=None, _models=None):
         super(mstaVariogramDlg, self).__init__(parent)
         self.setWindowTitle("MSTA - Variographic analysis")
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMaximizeButtonHint)
@@ -66,6 +70,8 @@ class mstaVariogramDlg(QDialog):
         self.points = _points
         self.applyCallback = _applyCallback
         self.logCallback = _logCallback
+        self.modelCallback = _modelCallback
+        self.weightingModels = _models if _models is not None else {}
         self.workingDir = _workingDir or os.path.expanduser("~")
         self.x = np.array([p.x() for p in _points], dtype=float)
         self.y = np.array([p.y() for p in _points], dtype=float)
@@ -182,6 +188,19 @@ class mstaVariogramDlg(QDialog):
         f.addRow(self.applyButton)
         left.addWidget(g)
 
+        g = QGroupBox("Weighting of the trend vectors")
+        f = QFormLayout(g)
+        self.weightingModelLabel = QLabel()
+        self.weightingModelLabel.setWordWrap(True)
+        self.useModelButton = QPushButton("Use the model for the variogram weighting")
+        self.useModelButton.setToolTip("Each vector of this variable is weighted by 1 - γ(h)/sill, with the range "
+                                       "of the direction of the couple (geometric anisotropy).\n"
+                                       "Select Run > Distance weighting > Variogram models to use it.")
+        self.useModelButton.setEnabled(self.modelCallback is not None)
+        f.addRow(self.weightingModelLabel)
+        f.addRow(self.useModelButton)
+        left.addWidget(g)
+
         g = QGroupBox("Export")
         row = QHBoxLayout(g)
         self.saveFigButton = QPushButton("Figures...")
@@ -237,6 +256,7 @@ class mstaVariogramDlg(QDialog):
         self.nuggetCheck.toggled.connect(self.manualChanged)
         self.factorSpin.valueChanged.connect(self.updateEllipseLabel)
         self.applyButton.clicked.connect(self.applyEllipse)
+        self.useModelButton.clicked.connect(self.useModel)
         self.saveFigButton.clicked.connect(self.saveFigures)
         self.saveParamButton.clicked.connect(self.saveParameters)
         self.closeButton.clicked.connect(self.accept)
@@ -282,6 +302,7 @@ class mstaVariogramDlg(QDialog):
         self.nuggetSpin.setSingleStep(_step(var))
         self.sillSpin.setSingleStep(_step(var))
         self.model = None
+        self.updateWeightingLabel()
         self.compute()
         self.autoFit()
 
@@ -443,6 +464,29 @@ class mstaVariogramDlg(QDialog):
         if self.applyCallback(name, p[0], p[1], p[2]):
             QMessageBox.information(self, "Search ellipse",
                                     f"Search ellipse of {name} set to: {self.ellipseLabel.text()}")
+
+    ###############################################
+    # Variogram weighting of the trend vectors
+    ###############################################
+    def updateWeightingLabel(self):
+        m = self.weightingModels.get(self.variableCombo.currentText())
+        self.weightingModelLabel.setText(f"Used: {m}" if m is not None else "No model used for this variable yet")
+
+    @pyqtSlot()
+    def useModel(self):
+        if self.model is None or self.modelCallback is None:
+            return
+        if self.model.is_pure_nugget():
+            if QMessageBox.question(self, "Variogram weighting",
+                                    "The model is a pure nugget effect: all the weights would be close to 0.\n"
+                                    "Use it anyway ?") != QMessageBox.StandardButton.Yes:
+                return
+        name = self.variableCombo.currentText()
+        model = mv.VariogramModel(self.model.model, self.model.nugget, self.model.sill, self.model.range_major,
+                                  self.model.range_minor, self.model.azimuth, self.model.use_nugget)  # a copy
+        if self.modelCallback(name, model):
+            self.weightingModels[name] = model
+            self.updateWeightingLabel()
 
     ###############################################
     # Drawing

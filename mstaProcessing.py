@@ -34,7 +34,7 @@ from qgis.core import (Qgis, QgsProcessing, QgsProcessingProvider, QgsProcessing
                        QgsFeature, QgsFeatureSink, QgsFields, QgsWkbTypes, QgsVectorLayer)
 
 from .mstaCoreClass import (mstaPoint, mstaVariable, mstaSearchContext, getExpressionVariables,
-                            runComputation)
+                            runComputation, checkVariograms)
 from . import mstaConfig
 from . import config as cfg
 
@@ -157,7 +157,9 @@ class mstaTrendAlgorithm(QgsProcessingAlgorithm):
             "For each point: Angle = azimuth of the resultant vector (0 = North, clockwise), Module = its "
             "norm, Trends = best trend case, Scores = module and number of neighbours of each trend case, "
             "Neigh = number of vectors, PValue = p-value of the Monte Carlo permutation test (NULL without test).\n\n"
-            "Barrier layers: if none is given, those of the configuration are searched in the project.")
+            "Barrier layers: if none is given, those of the configuration are searched in the project.\n\n"
+            "Variogram weighting: each variable of the expression is weighted by 1 - gamma(h)/sill of its "
+            "variogram model saved in the configuration (geometric anisotropy taken into account).")
 
     def icon(self):
         return QIcon(os.path.join(os.path.dirname(__file__), "icon.png"))
@@ -205,6 +207,12 @@ class mstaTrendAlgorithm(QgsProcessingAlgorithm):
             weighting = options.get("weighting", cfg.DEFAULT_WEIGHTING)
         if weighting not in cfg.WEIGHTING:
             raise QgsProcessingException(_tr("Unknown distance weighting: {}").format(weighting))
+        variograms = None
+        if weighting == 'variogram':
+            try:
+                variograms = checkVariograms(expression, mstaConfig.variogramsFromConfig(conf))
+            except (ValueError, KeyError, TypeError) as e:
+                raise QgsProcessingException(str(e))
         permutations = self.parameterAsInt(parameters, self.PERMUTATIONS, context)
         if permutations < 0:
             permutations = int(options.get("permutations", 0))
@@ -224,12 +232,14 @@ class mstaTrendAlgorithm(QgsProcessingAlgorithm):
 
         feedback.pushInfo(_tr("Expression: {}").format(expression))
         feedback.pushInfo(_tr("Distance weighting: {}").format(cfg.WEIGHTING_LABEL[weighting]))
+        for name, model in (variograms or {}).items():
+            feedback.pushInfo(f"  {name}: {model}")
         if permutations > 0:
             feedback.pushInfo(_tr("Significance test: {} permutations, random seed {}").format(permutations, seed))
 
         searchContext = mstaSearchContext(points, source.sourceCrs(), barriers)
         out = runComputation(points, searchContext, expression, getExpressionVariables(expression), weighting,
-                             permutations, seed, feedback.setProgress, feedback.isCanceled)
+                             permutations, seed, feedback.setProgress, feedback.isCanceled, variograms)
         if out is None:
             return {}
         results, pValues = out
