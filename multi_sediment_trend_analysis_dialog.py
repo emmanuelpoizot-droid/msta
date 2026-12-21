@@ -225,7 +225,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             if importDlg.exec() == QDialog.DialogCode.Rejected:
                 QMessageBox.information(self, "Load data file", "No data imported.")
                 return
-            if not importDlg.getDataVarCoordsList():
+            # No coordinates (X = Y) or no variable: nothing to import
+            if not importDlg.getDataVarCoordsList()[0] or not importDlg.getDataVarCoordsList()[2]:
                 QMessageBox.information(self, "Load data file", "No data imported.")
                 return
             try:

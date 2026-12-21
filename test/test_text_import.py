@@ -18,6 +18,7 @@ if os.path.dirname(_root) not in sys.path:
     sys.path.insert(0, os.path.dirname(_root))
 
 textImport = importlib.import_module(f"{_pkg}.pyMstaTextFileAnalysisDialog")
+utilities = importlib.import_module(f"{_pkg}.test.utilities")
 
 
 class TextImportTest(unittest.TestCase):
@@ -52,6 +53,28 @@ class TextImportTest(unittest.TestCase):
     def test_decimal_comma(self):
         lines = self.readLines("x;y;v\n1,5;2;0,25\n", ';', decimal=',')
         np.testing.assert_allclose(textImport.parseDataLines(lines, ';', [0, 1, 2], True), [[1.5, 2, 0.25]])
+
+    def test_dialog_coordinates(self):
+        """X and Y columns are detected and kept when the settings change."""
+        QGIS_APP = utilities.get_qgis_app()[0]  # noqa: F841
+        content = "Id,X,Y,Mean\n1,-1.6,49.6,NA\n\n2,-1.5,49.7,5.1\n"
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as f:
+            f.write(content)
+        try:
+            dlg = textImport.pyMstaTextFileAnalysisDialog(f.name)
+            dlg.radioComma.setChecked(True)
+            dlg.checkBoxHeader.setChecked(True)
+            self.assertEqual((dlg.getXName(), dlg.getYName()), ("X", "Y"))
+            dlg.xCoordComboBox.setCurrentIndex(0)
+            dlg.allLinesToRead.setChecked(True)  # table refreshed: choice kept
+            self.assertEqual((dlg.getXName(), dlg.getYName()), ("Id", "Y"))
+            dlg.xCoordComboBox.setCurrentIndex(1)
+            coordsids, _, varids, varnames = dlg.getDataVarCoordsList()
+            self.assertEqual(coordsids, [1, 2])
+            self.assertEqual(varnames, ["Id", "Mean"])
+            self.assertEqual(dlg.getDataValues(varids).shape, (2, 2))
+        finally:
+            os.remove(f.name)
 
 
 if __name__ == "__main__":
