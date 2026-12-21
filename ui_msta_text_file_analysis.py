@@ -115,6 +115,9 @@ class Ui_msta_text_file_analysis(object):
         self.allLinesToRead = QtWidgets.QCheckBox(self.groupBox_4)
         self.allLinesToRead.setGeometry(QtCore.QRect(10, 60, 83, 22))
         self.allLinesToRead.setObjectName("allLinesToRead")
+        self.checkBoxRemoveMissing = QtWidgets.QCheckBox(msta_text_file_analysis)
+        self.checkBoxRemoveMissing.setGeometry(QtCore.QRect(20, 524, 281, 22))
+        self.checkBoxRemoveMissing.setObjectName("checkBoxRemoveMissing")
 
         self.retranslateUi(msta_text_file_analysis)
         self.buttonBox.accepted.connect(msta_text_file_analysis.accept)
@@ -144,3 +147,5 @@ class Ui_msta_text_file_analysis(object):
         self.sampleNameGroupBox.setTitle(_translate("msta_text_file_analysis", "Sample name field"))
         self.groupBox_4.setTitle(_translate("msta_text_file_analysis", "Lines to read"))
         self.allLinesToRead.setText(_translate("msta_text_file_analysis", "All"))
+        self.checkBoxRemoveMissing.setToolTip(_translate("msta_text_file_analysis", "Samples with a missing value (empty, NA, NaN...) in one of the variables are not imported"))
+        self.checkBoxRemoveMissing.setText(_translate("msta_text_file_analysis", "Remove lines with missing values (NA)"))

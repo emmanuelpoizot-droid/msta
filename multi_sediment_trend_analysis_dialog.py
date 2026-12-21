@@ -231,44 +231,21 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             try:
                 # get the lists of information
                 coordsids, coordsnames, varids, varnames = importDlg.getDataVarCoordsList()
-                # Lines of the file without the skipped lines and the empty lines
-                dataLines = importDlg.getDataLines()
-                if importDlg.firstLineAsHeader:
-                    dataset = np.genfromtxt(dataLines,
-                                            delimiter=importDlg.currentSeparator,
-                                            names=True,
-                                            missing_values=("", " ", "NA", "NaN", "nan", "NULL"),
-                                            filling_values=np.nan,   # missing value: NaN, never 0
-                                            invalid_raise=True,
-                                            usecols=tuple(varids),
-                                            dtype=None
-                                            )
-                    # get the coordinates
-                    coordsset = np.genfromtxt(dataLines,
-                                            delimiter=importDlg.currentSeparator,
-                                            names=True,
-                                            invalid_raise=True,
-                                            usecols=tuple(coordsids),
-                                            dtype=[('x','f8'),('y','f8')]
-                                            )
-                else:
-                    dataset = np.genfromtxt(dataLines,
-                                            delimiter=importDlg.currentSeparator,
-                                            names=tuple(varnames),
-                                            missing_values=("", " ", "NA", "NaN", "nan", "NULL"),
-                                            filling_values=np.nan,   # missing value: NaN, never 0
-                                            invalid_raise=True,
-                                            usecols=tuple(varids),
-                                            dtype=None
-                                            )
-                    # get the coordinates
-                    coordsset = np.genfromtxt(dataLines,
-                                            delimiter=importDlg.currentSeparator,
-                                            names=tuple(coordsnames),
-                                            invalid_raise=True,
-                                            usecols=tuple(coordsids),
-                                            dtype=[('x','f8'),('y','f8')]
-                                            )
+                # Values of the variables and of the coordinates, read without the skipped
+                # and empty lines; missing values (empty, NA, NaN...) are read as NaN
+                dataset = importDlg.getDataValues(varids)
+                coordsset = importDlg.getDataValues(coordsids)
+                # Optionally remove the samples (lines) having a missing value
+                if importDlg.checkBoxRemoveMissing.isChecked() and dataset.size > 0:
+                    keep = ~np.isnan(dataset).any(axis=1)
+                    removed = int((~keep).sum())
+                    dataset = dataset[keep]
+                    coordsset = coordsset[keep]
+                    self.updateLogViewPort(6, f'{removed} line(s) with missing values removed')
+                    if len(dataset) == 0:
+                        raise ValueError("All lines have at least one missing value.")
+                if np.isnan(coordsset).any():
+                    raise ValueError("Some samples have no X or Y coordinate.")
                 QMessageBox.information(self, "Import data...", f'{coordsset.shape} lines - {dataset.shape}columns.')
             except ValueError as e:
                 QMessageBox.critical(self, "Load data file error", f"An error occured while reading data file:\n{e}\nNo data imported")

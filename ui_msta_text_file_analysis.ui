@@ -367,6 +367,22 @@
     </property>
    </widget>
   </widget>
+  <widget class="QCheckBox" name="checkBoxRemoveMissing">
+   <property name="geometry">
+    <rect>
+     <x>20</x>
+     <y>524</y>
+     <width>281</width>
+     <height>22</height>
+    </rect>
+   </property>
+   <property name="toolTip">
+    <string>Samples with a missing value (empty, NA, NaN...) in one of the variables are not imported</string>
+   </property>
+   <property name="text">
+    <string>Remove lines with missing values (NA)</string>
+   </property>
+  </widget>
  </widget>
  <resources/>
  <connections>
