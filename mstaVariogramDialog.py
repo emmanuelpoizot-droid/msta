@@ -45,6 +45,22 @@ from . import mstaVariogram as mv
 AUTO = "Best model (automatic)"
 WEIGHTINGS = {"Cressie (N/γ²)": "cressie", "Number of pairs": "npairs",
               "Pairs / distance²": "npairs/h2", "Equal": "equal"}
+# Decimals of the distance fields (lag, maximum distance, bandwidth, ranges):
+# enough for non projected coordinates in decimal degrees (1e-8° ~ 1 mm)
+_DIST_DECIMALS = 8
+
+
+class _CompactDoubleSpinBox(QDoubleSpinBox):
+    """QDoubleSpinBox that hides the trailing zeros (1500 rather than 1500.00000000)."""
+
+    def textFromValue(self, _value):
+        txt = super().textFromValue(_value)
+        point = self.locale().decimalPoint()
+        if not isinstance(point, str):   # Qt5 may return a QChar
+            point = str(point)
+        if point in txt:
+            txt = txt.rstrip("0").rstrip(point)
+        return txt
 
 
 class mstaVariogramDlg(QDialog):
@@ -109,8 +125,8 @@ class mstaVariogramDlg(QDialog):
 
         g = QGroupBox("Experimental variogram")
         f = QFormLayout(g)
-        self.lagSpin = self.doubleSpin(0.0, 1e9, 2)
-        self.maxDistSpin = self.doubleSpin(0.0, 1e9, 2)
+        self.lagSpin = self.doubleSpin(0.0, 1e9, _DIST_DECIMALS)
+        self.maxDistSpin = self.doubleSpin(0.0, 1e9, _DIST_DECIMALS)
         self.minPairsSpin = QSpinBox()
         self.minPairsSpin.setRange(1, 100000)
         self.minPairsSpin.setValue(5)
@@ -120,7 +136,7 @@ class mstaVariogramDlg(QDialog):
         self.azimuthSpin.setToolTip("Geographic azimuth: 0 = North, 90 = East, clockwise")
         self.toleranceSpin = self.doubleSpin(0.5, 90.0, 1, 22.5, " °")
         self.toleranceSpin.setToolTip("Half angular tolerance around the direction")
-        self.bandwidthSpin = self.doubleSpin(0.0, 1e9, 2, 0.0)
+        self.bandwidthSpin = self.doubleSpin(0.0, 1e9, _DIST_DECIMALS, 0.0)
         self.bandwidthSpin.setSpecialValueText("none")
         self.bandwidthSpin.setToolTip("Maximum distance of a pair to the direction axis (0 = no limit)")
         self.ndirCombo = QComboBox()
@@ -162,8 +178,8 @@ class mstaVariogramDlg(QDialog):
         f.addRow(QLabel("<i>Manual adjustment:</i>"))
         self.nuggetSpin = self.doubleSpin(0.0, 1e12, 8)
         self.sillSpin = self.doubleSpin(0.0, 1e12, 8)
-        self.majorSpin = self.doubleSpin(0.0, 1e12, 2)
-        self.minorSpin = self.doubleSpin(0.0, 1e12, 2)
+        self.majorSpin = self.doubleSpin(0.0, 1e12, _DIST_DECIMALS)
+        self.minorSpin = self.doubleSpin(0.0, 1e12, _DIST_DECIMALS)
         self.modelAzimuthSpin = self.doubleSpin(0.0, 179.9, 1, 0.0, " °")
         self.isotropicCheck = QCheckBox("Isotropic (minor range = major range)")
         self.isotropicCheck.setChecked(True)
@@ -265,7 +281,7 @@ class mstaVariogramDlg(QDialog):
 
     @staticmethod
     def doubleSpin(_min, _max, _decimals, _value=0.0, _suffix=""):
-        s = QDoubleSpinBox()
+        s = _CompactDoubleSpinBox() if _decimals > 4 else QDoubleSpinBox()
         s.setRange(_min, _max)
         s.setDecimals(_decimals)
         s.setValue(_value)
