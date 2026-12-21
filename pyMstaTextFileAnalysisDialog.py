@@ -3,8 +3,31 @@
 from .ui_msta_text_file_analysis import Ui_msta_text_file_analysis
 from qgis.PyQt import QtGui, QtWidgets
 
-YCOORDTEXT = ["y", "lat", "latitude", "coordx", "xx", "xcoord"]
-XCOORDTEXT = ["x", "lon", "long", "longitude", "coordy", "yy", "ycoord"]
+XCOORDTEXT = ["x", "lon", "long", "longitude", "coordx", "xx", "xcoord"]
+YCOORDTEXT = ["y", "lat", "latitude", "coordy", "yy", "ycoord"]
+
+# -------------------------------------------------------
+# A line is empty when it has no character other than blanks and separators
+# (e.g. "", "   ", ";;;" for a CSV file exported with empty rows).
+def isEmptyLine(_line, _separator):
+    stripped = _line.strip()
+    if stripped == "":
+        return True
+    return all(field.strip() == "" for field in stripped.split(_separator))
+
+# -------------------------------------------------------
+# Return the lines of the text file after the _skip first lines,
+# without the empty lines, so that they can be given to np.genfromtxt.
+def readDataLines(_fileName, _separator, _skip=0):
+    lines = []
+    with open(_fileName, mode="r") as textFile:
+        for number, line in enumerate(textFile):
+            if number < _skip:
+                continue
+            if isEmptyLine(line, _separator):
+                continue
+            lines.append(line.rstrip("\r\n"))
+    return lines
 
 class IDNAME(object):
     def __init__(self, _id, _name):
@@ -40,8 +63,8 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
         self.lineItemsList = list()
         self.variableNameList = list()
         self.sampleNameIndex = IDNAME(-1, '')
-        self.xCoordinateIndex = IDNAME(-1, '')
-        self.yCoordinateIndex = IDNAME(-1, '')
+        self.xCoordinatesIndex = IDNAME(-1, '')
+        self.yCoordinatesIndex = IDNAME(-1, '')
         self.decimalSeparator = '.' # Default is dot
         # Connections definition
         self.radioSpace.toggled.connect(self.spaceToggled)
@@ -164,7 +187,7 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
             self.xCoordinatesIndex.setNAME(self.xCoordComboBox.currentText())
             # Check standard coordinate list names eventually to help user selecting
             for i in range(self.xCoordComboBox.count()):
-                if self.xCoordComboBox.currentText().lower() in XCOORDTEXT:
+                if self.xCoordComboBox.itemText(i).strip().lower() in XCOORDTEXT:
                     self.xCoordComboBox.setCurrentIndex(i)
                     self.xCoordinatesIndex.setID(i)
                     self.xCoordinatesIndex.setNAME(self.xCoordComboBox.currentText())
@@ -178,7 +201,7 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
             self.yCoordinatesIndex.setNAME(self.yCoordComboBox.currentText())
             # Check standard coordinate list names eventually to help user selecting
             for i in range(self.yCoordComboBox.count()):
-                if self.yCoordComboBox.currentText().lower() in YCOORDTEXT:
+                if self.yCoordComboBox.itemText(i).strip().lower() in YCOORDTEXT:
                     self.yCoordComboBox.setCurrentIndex(i)
                     self.yCoordinatesIndex.setID(i)
                     self.yCoordinatesIndex.setNAME(self.yCoordComboBox.currentText())
@@ -210,6 +233,11 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
     # this return the number of line to skip when reading data from text file
     def getNumberOfFirstLineToSkip(self):
         return self.numberLineToSkip
+
+    # Return the data lines of the file (header included if any),
+    # after the lines to skip and without the empty lines
+    def getDataLines(self):
+        return readDataLines(self.fileName, self.currentSeparator, self.numberLineToSkip)
         
     #-------------------------------------------------------
     # Update the tableView widget base on the user choosen settings
@@ -231,10 +259,16 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
                 # Choice to read the file line by line is done because file can have a huge size
                 while True:
                     line = textFile.readline()
+                    # End of file
+                    if line == "":
+                        break
                     currentFileLineNumber += 1
                     if (currentFileLineNumber > self.numberofLinesToRead.value()) and (self.allLinesToRead.isChecked() == False):
                         break
                     if self.numberLineToSkip >= currentFileLineNumber:
+                        continue
+                    # Empty lines are ignored
+                    if isEmptyLine(line, self.currentSeparator):
                         continue
                     fields = line.strip().split(self.currentSeparator)
                     # Analysis of the first line

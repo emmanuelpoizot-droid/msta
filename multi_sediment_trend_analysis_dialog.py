@@ -231,10 +231,11 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
             try:
                 # get the lists of information
                 coordsids, coordsnames, varids, varnames = importDlg.getDataVarCoordsList()
+                # Lines of the file without the skipped lines and the empty lines
+                dataLines = importDlg.getDataLines()
                 if importDlg.firstLineAsHeader:
-                    dataset = np.genfromtxt(fullPathFileName,
+                    dataset = np.genfromtxt(dataLines,
                                             delimiter=importDlg.currentSeparator,
-                                            skip_header=importDlg.getNumberOfFirstLineToSkip(),
                                             names=True,
                                             missing_values=("", " ", "NA", "NaN", "nan", "NULL"),
                                             filling_values=np.nan,   # missing value: NaN, never 0
@@ -243,18 +244,16 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                                             dtype=None
                                             )
                     # get the coordinates
-                    coordsset = np.genfromtxt(fullPathFileName,
+                    coordsset = np.genfromtxt(dataLines,
                                             delimiter=importDlg.currentSeparator,
-                                            skip_header=importDlg.getNumberOfFirstLineToSkip(),
                                             names=True,
                                             invalid_raise=True,
                                             usecols=tuple(coordsids),
                                             dtype=[('x','f8'),('y','f8')]
                                             )
                 else:
-                    dataset = np.genfromtxt(fullPathFileName,
+                    dataset = np.genfromtxt(dataLines,
                                             delimiter=importDlg.currentSeparator,
-                                            skip_header=importDlg.getNumberOfFirstLineToSkip(),
                                             names=tuple(varnames),
                                             missing_values=("", " ", "NA", "NaN", "nan", "NULL"),
                                             filling_values=np.nan,   # missing value: NaN, never 0
@@ -263,9 +262,8 @@ class mstaDialog(QMainWindow, Ui_MainWindow):
                                             dtype=None
                                             )
                     # get the coordinates
-                    coordsset = np.genfromtxt(fullPathFileName,
+                    coordsset = np.genfromtxt(dataLines,
                                             delimiter=importDlg.currentSeparator,
-                                            skip_header=importDlg.getNumberOfFirstLineToSkip(),
                                             names=tuple(coordsnames),
                                             invalid_raise=True,
                                             usecols=tuple(coordsids),
