@@ -18,7 +18,9 @@ def isEmptyLine(_line, _separator):
 # -------------------------------------------------------
 # Return the lines of the text file after the _skip first lines,
 # without the empty lines, so that they can be given to np.genfromtxt.
-def readDataLines(_fileName, _separator, _skip=0):
+# With a comma decimal separator, the decimal commas of the data lines are
+# replaced by dots (the header line, if any, is kept as is).
+def readDataLines(_fileName, _separator, _skip=0, _decimalSeparator='.', _header=False):
     lines = []
     with open(_fileName, mode="r") as textFile:
         for number, line in enumerate(textFile):
@@ -26,7 +28,11 @@ def readDataLines(_fileName, _separator, _skip=0):
                 continue
             if isEmptyLine(line, _separator):
                 continue
-            lines.append(line.rstrip("\r\n"))
+            line = line.rstrip("\r\n")
+            isHeader = _header and len(lines) == 0
+            if _decimalSeparator == ',' and _separator != ',' and not isHeader:
+                line = line.replace(',', '.')
+            lines.append(line)
     return lines
 
 class IDNAME(object):
@@ -83,6 +89,8 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
         self.sampleNameGroupBox.toggled.connect(self.sampleNameGroupToggled)
         self.numberofLinesToRead.valueChanged.connect(self.setNumberofLinesToRead)
         self.allLinesToRead.toggled.connect(self.setAllLinesToRead)
+        # Comma decimal separator is not allowed if the comma is the field separator
+        self.checkBoxCommaSeparator.setEnabled(not self.radioComma.isChecked())
         self.updateTableView()
         
     #----------------------------------------------------
@@ -100,6 +108,10 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
         self.updateTableView()
     
     def commaToggled(self, _value):
+        # The comma cannot be both the field and the decimal separator
+        self.checkBoxCommaSeparator.setEnabled(not _value)
+        if _value:
+            self.checkBoxCommaSeparator.setChecked(False)
         if not _value:
             return
         self.currentSeparator = ','
@@ -237,7 +249,8 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
     # Return the data lines of the file (header included if any),
     # after the lines to skip and without the empty lines
     def getDataLines(self):
-        return readDataLines(self.fileName, self.currentSeparator, self.numberLineToSkip)
+        return readDataLines(self.fileName, self.currentSeparator, self.numberLineToSkip,
+                             self.decimalSeparator, self.firstLineAsHeader)
         
     #-------------------------------------------------------
     # Update the tableView widget base on the user choosen settings
@@ -307,7 +320,8 @@ class pyMstaTextFileAnalysisDialog(QtWidgets.QDialog, Ui_msta_text_file_analysis
                     # Fill the table view
                     self.lineItemsList = []
                     for f in range(len(fields)):
-                        if self.decimalSeparator == '.':
+                        # Show the values as they will be read (decimal comma converted to dot)
+                        if self.decimalSeparator == ',' and self.currentSeparator != ',':
                             item = QtWidgets.QTableWidgetItem(fields[f].replace(",", "."))
                         else:
                             item = QtWidgets.QTableWidgetItem(fields[f])

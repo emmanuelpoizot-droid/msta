@@ -71,7 +71,6 @@ class Ui_msta_text_file_analysis(object):
         spacerItem1 = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Minimum)
         self.gridLayout.addItem(spacerItem1, 0, 5, 1, 1)
         self.checkBoxCommaSeparator = QtWidgets.QCheckBox(self.layoutWidget)
-        self.checkBoxCommaSeparator.setEnabled(False)
         self.checkBoxCommaSeparator.setObjectName("checkBoxCommaSeparator")
         self.gridLayout.addWidget(self.checkBoxCommaSeparator, 0, 6, 1, 1)
         self.tableAnalysisResult = QtWidgets.QTableWidget(msta_text_file_analysis)
